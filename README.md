@@ -1,188 +1,122 @@
 # ⚡ Solver Core
 
-> **Universal AI auto-solver — Tự động giải trắc nghiệm trên mọi website bằng AI (Gemini / OpenAI / Anthropic).**
+> **Tiện ích mở rộng tự động hóa & hỗ trợ giải bài tập thông minh trên LMS DUT, LMS DES UDN, Azota & GDQP-DHDN bằng AI (Gemini / OpenAI / Anthropic).**
 
-[![Version](https://img.shields.io/badge/version-3.4.1-blue.svg?style=flat-square)](../../releases)
-[![Platform](https://img.shields.io/badge/platform-Universal%20%7C%20LMS%20DUT%20%7C%20LMS%20DES%20%7C%20GDQP%20%7C%20Azota%20%7C%20Vercel-orange.svg?style=flat-square)](#pham-vi-hoat-dong)
-[![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](#ban-quyen--dieu-khoan)
+[![Version](https://img.shields.io/badge/version-3.3.2-blue.svg?style=flat-square)](https://github.com/) [![Platform](https://img.shields.io/badge/platform-LMS%20DUT%20%7C%20LMS%20DES%20%7C%20Azota%20%7C%20GDQP--DHDN-orange.svg?style=flat-square)](https://github.com/) [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](https://github.com/)
 
-**Solver Core** là tiện ích mở rộng (Chrome / Edge / Brave / Cốc Cốc) tự động phân tích và chọn đáp án trắc nghiệm trên **mọi website**, bao gồm:
-
-- **Nền tảng giáo dục phổ biến:** LMS DUT, LMS DES UDN (`daotao.des.udn.vn`), Azota, GDQP GitHub Pages.
-- **Web tĩnh hiện đại:** React / Vue / Svelte SPA trên Vercel, Netlify, GitHub Pages — ví dụ `webtracnghiem-rho.vercel.app`.
-- **Hàng nghìn trang quiz khác:** Google Forms, Microsoft Forms, Typeform, Moodle, Canvas, Kahoot clone và các trang ôn thi nội bộ.
-
-Dự án tích hợp 3 nhà cung cấp LLM hàng đầu (**Google Gemini**, **OpenAI**, **Anthropic Claude**) với cơ chế **retry thông minh** và **double-check** chống bỏ sót câu.
+**Solver Core** là tiện ích mở rộng (Browser Extension) giúp tự động phân tích, kiểm tra và chọn đáp án bài tập trên các nền tảng **LMS DUT**, **LMS DES UDN (`daotao.des.udn.vn`)**, **Azota** và **GDQP-DHDN (`bun04.github.io/GDQP-DHDN/`)**. Dự án tích hợp các API mô hình ngôn ngữ lớn tiên tiến (Google Gemini, OpenAI, Anthropic Claude) nhằm tối ưu hóa độ chính xác và linh hoạt theo nhu cầu sử dụng.
 
 ---
 
-## 📑 Mục lục
+## 🆕 Thông tin bản cập nhật v3.3.2
 
-- [Cập nhật v3.4.1](#-cập-nhật-v341)
-- [Tính năng nổi bật](#-tính-năng-nổi-bật)
-- [Cài đặt (3 bước)](#-cài-đặt-3-bước)
-- [Lấy API Key (Gemini — miễn phí)](#-lấy-api-key-gemini--miễn-phí)
-- [Phạm vi hoạt động](#-phạm-vi-hoạt-động)
-- [Khắc phục sự cố](#-khắc-phục-sự-cố)
-- [Bảo mật & Quyền riêng tư](#-bảo-mật--quyền-riêng-tư)
-- [Bản quyền & Điều khoản](#-bản-quyền--điều-khoan)
+Phiên bản **v3.3.2** bổ sung **Chế độ tự chọn (Sửa câu sai ẩn)** bên cạnh việc mở rộng hỗ trợ trang web tĩnh **GDQP-DHDN**:
 
----
+### 🕵️ 1. Chế độ tự chọn — Sửa đáp án sai chạy ẩn (Manual Intercept Mode)
 
-## 🆕 Cập nhật v3.4.1
+* **Bật/Tắt linh hoạt:** Tích hợp công tắc **Chế độ tự chọn (Sửa câu sai ẩn)** ngay trong giao diện popup của tiện ích.
+* **Khóa điều chỉnh thời gian:** Khi bật chế độ này, hai thanh trượt **Chờ chọn đáp án** và **Chờ chuyển câu (Next)** sẽ tự động bị khóa (`disabled`) để người dùng chủ động thao tác hoàn toàn thủ công.
+* **Chỉ xử lý câu người dùng đã chọn:** Extension **không tự quét hàng loạt**, **không tự chọn các câu chưa làm** và **không tự bấm Next**. Chỉ khi bạn đưa chuột click chọn một đáp án bất kỳ (kể cả đáp án sai), tiện ích mới âm thầm gọi API AI để kiểm tra:
+  * Nếu chọn **đúng**: giữ nguyên.
+  * Nếu chọn **sai**: tự động click đổi sang đáp án đúng với tốc độ phản hồi nhanh.
+* **Hoạt động hoàn toàn ẩn:** Không hiển thị popup, thông báo hay overlay đè lên giao diện web, đồng thời hỗ trợ cả câu hỏi chọn 1 đáp án (`radio`) và nhiều đáp án (`checkbox`).
 
-Bản **v3.4.1** tập trung vào **độ ổn định và khả năng tương thích với web tĩnh hiện đại**, khắc phục các hạn chế của v3.4.0:
+### 🌐 2. Hỗ trợ nền tảng mới: GDQP-DHDN (`v3.3.1+`)
 
-### 🌐 Universal Solver — Viết lại theo hướng production-grade
-- **Hai engine song song:**
-  - **Input-based:** Xử lý các câu hỏi dùng `<input type="radio|checkbox">` (LMS, Moodle, Google Forms…).
-  - **Clickable-based:** Xử lý các câu hỏi dùng `<button>`, `<div>`, `<li>` làm phương án (React/Vue SPA kiểu Vercel) — **không cần thẻ `<input>`**.
-- **Click stack 3 lớp:** `input.click()` → `MouseEvent` → `label/holder.click()`. Tương thích mọi framework (React, Vue, Angular, Svelte, jQuery, Vanilla JS).
-- **Blacklist thông minh:** Tự động loại bỏ nút điều hướng và nút phản hồi (*"Tiếp"*, *"Next"*, *"Submit"*, *"Đúng"*, *"Sai"*, *"Giải thích"*, *"Xem lại"*, *"Lịch sử"*…) để tránh click nhầm.
-- **`pageShowsFeedback()`:** Phát hiện trang web đã hiển thị đáp án đúng/sai → **ngừng re-solve** để tránh vòng lặp vô hạn.
-- **Debounce 800ms:** Chống gọi AI trùng lặp khi DOM thay đổi liên tục do hiệu ứng chuyển câu hoặc highlight.
-- **Ưu tiên câu trong viewport:** Khi trang render nhiều câu cùng lúc, ưu tiên giải câu đang hiển thị trên màn hình.
-- **Page signature locking:** Khóa chữ ký trang, đảm bảo mỗi trạng thái câu hỏi chỉ giải 1 lần.
+* **Tích hợp trang web tĩnh:** Hỗ trợ chính thức `https://bun04.github.io/GDQP-DHDN/*` thông qua `content_gdqp.js`.
+* **Tương thích linh hoạt:** Tự động nhận diện câu hỏi và đáp án ở cả dạng danh sách nhiều câu trên một trang lẫn dạng Single-Question SPA.
 
-### 🎛️ Domain Toggle — Bật/tắt theo từng website
-- **Mặc định BẬT** trên mọi trang web.
-- **Tắt nhanh:** Mở popup extension → gạt công tắc **"Trạng thái trên trang hiện tại"** sang **OFF**.
-- **Danh sách đen (Blacklist)** lưu vào `chrome.storage.sync` — có nút **Xóa** để kích hoạt lại bất cứ lúc nào.
-- **Áp dụng tức thời:** Content script kiểm tra trạng thái domain trước khi khởi chạy.
+### 🎯 3. Cơ chế tự động & Double-Check (Khi tắt Chế độ tự chọn)
 
-### 🛡️ AI Bridge — Retry & chuẩn hóa dữ liệu
-- **Retry 1 lần** với strict prompt nếu AI trả về sai định dạng JSON.
-- **Chuẩn hóa output:** Hỗ trợ linh hoạt nhiều định dạng trả về (`{"answers":[...]}`, `{"index":n}`, `{"answer":"A"}`, `{"answer":0}`).
-- **Lọc index hợp lệ:** Tự động loại bỏ các index âm hoặc vượt quá số lượng phương án thực tế.
-- **Temperature = 0:** Giữ câu trả lời nhất quán và chính xác nhất.
-
-### 🎯 Duy trì hỗ trợ chuyên sâu
-- `content_lms.js` — Tối ưu riêng cho Moodle LMS DUT / LMS DES UDN.
-- `content_azota.js` — Tối ưu riêng cho hệ thống thi Azota.
-- `content_gdqp.js` — Tối ưu riêng cho trang ôn thi GDQP GitHub Pages.
-
-### 🥷 Stealth Mode
-- Vô hiệu hóa các sự kiện giám sát cơ bản: `visibilitychange`, `blur`, `focus`, `contextmenu`, `copy`, `paste`.
-- Giả lập `navigator.webdriver = false`.
-- Chặn sự kiện `exitFullscreen`.
-- **Fail-silent:** Tự động bỏ qua lỗi nếu cấu trúc trang không tương thích, tuyệt đối không làm treo hoặc hỏng giao diện trang gốc.
+* **Xử lý sự kiện chính xác:** Khi nhận index đáp án từ AI, hệ thống kích hoạt đồng thời `click()`, `checked = true` và `dispatchEvent` để đảm bảo trình duyệt ghi nhận lựa chọn.
+* **Tự động hoãn câu (Delay):** Tùy chỉnh thời gian chờ chọn đáp án và chờ chuyển câu qua thanh trượt.
+* **Vòng lặp Double-Check an toàn:** Tái kiểm tra DOM toàn bộ câu hỏi trên trang trước khi chuyển trang. Nếu phát hiện lỗi AI hoặc câu hỏi chưa được chọn đáp án, hệ thống sẽ **hủy lệnh Next**.
 
 ---
 
 ## 💡 Tính năng nổi bật
 
-| Tính năng | Mô tả chi tiết |
-| :--- | :--- |
-| 🤖 **AI đa dạng** | Hỗ trợ Google Gemini, OpenAI (GPT) và Anthropic Claude |
-| ⚡ **Universal Engine** | Chạy trên mọi website — kể cả các web SPA hiện đại trên Vercel/Netlify |
-| 🎛️ **Domain Toggle** | Bật/tắt nhanh tiện ích cho từng tên miền ngay trên popup |
-| 🎯 **Script chuyên sâu** | Tối ưu hóa riêng cho LMS DUT, LMS DES, GDQP và Azota |
-| 🔒 **Double-Check** | Kiểm tra kỹ trạng thái, không bấm Next khi còn câu chưa chọn đáp án |
-| ⚙️ **Delay linh hoạt** | Tùy chỉnh thời gian chờ từ 1–120 giây để mô phỏng thao tác tự nhiên |
-| 📊 **Test trực tiếp** | Kiểm tra độ sống của API Key và tốc độ phản hồi ngay trên popup |
-| 🥷 **Stealth** | Vô hiệu hóa các cơ chế phát hiện chuyển tab / chống copy cơ bản |
-| 🔁 **Retry AI** | Tự động gửi lại yêu cầu khi AI trả về sai cấu trúc |
+* 🤖 **Tích hợp AI đa dạng:** Hỗ trợ kết nối API từ **Google Gemini**, **OpenAI** và **Anthropic Claude**.
+* ⚡ **2 chế độ hoạt động linh hoạt:**
+  * **Chế độ tự động:** Tự quét, chọn đáp án theo thời gian delay và chuyển câu.
+  * **Chế độ tự chọn (Sửa câu sai ẩn):** Bạn tự click đáp án, tool âm thầm kiểm tra và chỉ sửa lại câu sai ngay lập tức.
+* 🌐 **Đa nền tảng:** Hoạt động trên **LMS DUT**, **LMS DES UDN (`daotao.des.udn.vn`)**, **Azota** và **GDQP-DHDN (`bun04.github.io/GDQP-DHDN/`)**.
+* 🔒 **Double-Check Protection:** Kiểm tra 2 lớp trước khi chuyển trang ở chế độ tự động.
+* 📊 **Test kết nối trực tiếp:** Kiểm tra API Key và Model ngay trên giao diện popup trước khi sử dụng.
 
 ---
 
-## 🚀 Cài đặt (3 bước)
+## 📁 Cấu trúc thư mục
 
-### Bước 1 — Tải về
-1. Truy cập mục **[Releases](../../releases)** của repository này.
-2. Tải tệp **`solver-core-v3.4.1.zip`**.
-3. Giải nén tệp vừa tải ra một thư mục cố định (ví dụ: `D:\Extensions\solver-core`).
-
-### Bước 2 — Cài vào trình duyệt
-1. Mở trang quản lý tiện ích của trình duyệt:
-   - **Chrome:** `chrome://extensions/`
-   - **Edge:** `edge://extensions/`
-   - **Brave:** `brave://extensions/`
-   - **Cốc Cốc:** `coccoc://extensions/`
-2. Bật công tắc **Developer mode (Chế độ dành cho nhà phát triển)** ở góc trên bên phải.
-3. Nhấn **Load unpacked (Tải tiện ích đã giải nén)** → chọn thư mục `solver-core` vừa giải nén.
-
-### Bước 3 — Cấu hình
-1. Nhấn vào biểu tượng **Solver Core** trên thanh công cụ trình duyệt (có thể ghim icon để tiện thao tác).
-2. Nhập **API Key**, chọn **Model**, sau đó nhấn **TEST KẾT NỐI** → **LƯU CẤU HÌNH**.
-3. Mở trang làm bài trắc nghiệm bất kỳ và tải lại trang (`F5`), tiện ích sẽ tự động hoạt động.
+```text
+Solver-Core/
+├── manifest.json       # Cấu hình extension v3.3.2 & quyền truy cập trang web
+├── background.js       # Service worker & chặn request giám sát
+├── ai_bridge.js        # Cầu nối gọi API Gemini / OpenAI / Anthropic
+├── stealth.js          # Ẩn trạng thái tab, visibility & chặn sự kiện giám sát
+├── inject.js           # Script khởi tạo ở MAIN world
+├── content_lms.js      # Xử lý LMS DUT & LMS DES UDN (Auto + Manual Intercept)
+├── content_azota.js    # Xử lý Azota (Auto + Manual Intercept)
+├── content_gdqp.js     # Xử lý GDQP-DHDN (Auto + Manual Intercept)
+├── popup.html          # Giao diện cài đặt extension
+├── popup.js            # Logic lưu cấu hình, test API & khóa thanh trượt
+├── icon.png            # Biểu tượng tiện ích
+└── README.md           # Tài liệu hướng dẫn sử dụng
+```
 
 ---
 
-## ⚙️ Lấy API Key (Gemini — miễn phí)
+## 🚀 Hướng dẫn cài đặt nhanh (3 bước)
 
-1. Truy cập [Google AI Studio](https://aistudio.google.com/) và đăng nhập bằng tài khoản Google.
-2. Chọn **Dashboard → API keys → Create API Key**.
-3. Sao chép (Copy) chuỗi API Key vừa tạo.
-4. Dán vào giao diện cài đặt của **Solver Core**:
-   - **Provider:** `Google Gemini`
-   - **API Key:** Dán key của bạn
-   - **Model:** `gemini-2.5-flash-lite` *(khuyến nghị — hạn mức RPM và Token cao nhất)*
-   - **Delay:** Tùy chỉnh theo nhu cầu (mặc định `3s` / `15s`)
-5. Nhấn **TEST KẾT NỐI → LƯU CẤU HÌNH**.
+### Bước 1: Tải tiện ích về máy
 
-> 💡 **Gợi ý Model:** Bạn có thể dùng `gemini-2.5-flash` hoặc `gemini-2.0-flash`. Hạn chế dùng các dòng `pro` cho bài thi nhiều câu vì giới hạn số lượt gọi mỗi phút (RPM) thấp hơn.
+1. Tải gói mã nguồn **`Solver-Core-v3.3.2`** mới nhất (hoặc giải nén từ file `.zip`).
+2. Đảm bảo tất cả các file nằm chung trong một thư mục (ví dụ: `solver-core`).
 
----
+### Bước 2: Cài đặt vào trình duyệt (Chrome / Microsoft Edge)
 
-## 🌐 Phạm vi hoạt động
+1. Mở trình duyệt và truy cập:
+   * **Chrome:** `chrome://extensions/`
+   * **Edge:** `edge://extensions/`
+2. Bật công tắc **Chế độ nhà phát triển (Developer Mode)** ở góc trên bên phải.
+3. Nhấn **Tải tiện ích đã giải nén (Load unpacked)** và chọn thư mục `solver-core`.
 
-| Nền tảng | Script xử lý | Trạng thái |
-| :--- | :--- | :--- |
-| **LMS DUT** (`lms.dut.udn.vn`) | `content_lms.js` | ✅ Chuyên sâu |
-| **LMS DES UDN** (`daotao.des.udn.vn`) | `content_lms.js` | ✅ Chuyên sâu |
-| **Azota** (`*.azota.vn`) | `content_azota.js` | ✅ Chuyên sâu |
-| **GDQP GitHub Pages** (`bun04.github.io/GDQP-DHDN`) | `content_gdqp.js` | ✅ Chuyên sâu |
-| **Web tĩnh Vercel / Netlify** (`webtracnghiem-rho.vercel.app`) | `content_universal.js` | ✅ **Universal** |
-| **Mọi website quiz khác** (Google Forms, Moodle, Canvas…) | `content_universal.js` | ✅ Universal |
+### Bước 3: Cấu hình và sử dụng
 
-> **Cơ chế phân luồng:** `content_universal.js` chạy ở giai đoạn `document_idle` (sau khi trang tải xong) và tự động loại trừ các tên miền đã có script chuyên dụng để tránh xung đột hoặc chọn đáp án 2 lần.
+1. Nhấp vào biểu tượng **Solver Core** trên thanh công cụ trình duyệt.
+2. Nhập **API Key**, chọn **Provider** và **Model**.
+3. Tùy chọn chế độ:
+   * **Bật** `Chế độ tự chọn (Sửa câu sai ẩn)` nếu bạn muốn tự click tay và để tool âm thầm sửa câu sai (các thanh trượt thời gian sẽ tự khóa).
+   * **Tắt** `Chế độ tự chọn (Sửa câu sai ẩn)` nếu bạn muốn tool tự động giải và chuyển câu theo thời gian delay đã chỉnh.
+4. Bấm **TEST KẾT NỐI** để kiểm tra API, sau đó nhấn **LƯU CẤU HÌNH**.
 
 ---
 
-## 🐞 Khắc phục sự cố
+## ⚙️ Cách lấy Gemini API Key (Miễn phí)
 
-### 1. Tool không chạy trên web tĩnh (Vercel / Netlify)
-- Kiểm tra xem trang web hiện tại có đang bị tắt trong **Domain Toggle** hay không.
-- Mở **DevTools (`F12`) → tab Console**, dán lệnh sau để kiểm tra xem trang có nhận diện được các phần tử lựa chọn hay không:
-  ```js
-  document.querySelectorAll('button, [class*="option"], [class*="answer"], [class*="choice"]').length
-  ```
-- Nếu kết quả trả về `0`, trang web có thể đang nhúng câu hỏi bên trong `<iframe>` hoặc sử dụng Shadow DOM khép kín.
+1. Truy cập **[Google AI Studio](https://aistudio.google.com/)** và đăng nhập tài khoản Google.
+2. Vào mục **Dashboard** ➔ chọn **API keys** ➔ nhấn **Create API Key**.
 
-### 2. Tool báo `"Skip Next: unanswered"`
-- Đây là cơ chế an toàn (**Double-Check**) ngăn tiện ích chuyển sang trang tiếp theo khi phát hiện vẫn còn câu hỏi chưa được chọn đáp án (do mạng chậm hoặc AI đang xử lý).
-- **Cách xử lý:** Chờ thêm vài giây để AI hoàn tất câu còn lại hoặc tăng thời gian **Delay** lên mức phù hợp (ví dụ `5s–10s`).
-
-### 3. Tool đã giải nhưng không click được đáp án
-- Một số trang web render nội dung động chậm hơn tốc độ quét ban đầu. Hãy nhấn **`F5`** để tải lại trang và đợi 2–3 giây.
-- Kiểm tra tab **Console (`F12`)** xem có thông báo lỗi từ `[Solver Core]` hay không.
-
-### 4. Lỗi Rate Limit (`429 Too Many Requests`)
-- Nguyên nhân: Gửi quá nhiều yêu cầu trong 1 phút vượt quá hạn mức miễn phí của API Key.
-- **Cách xử lý:**
-  1. Tăng **Delay** giữa các câu lên `4s – 6s`.
-  2. Chuyển sang model có hạn mức cao hơn như `gemini-2.5-flash-lite`.
-  3. Tạo thêm một API Key mới trên Google AI Studio nếu key cũ đã chạm giới hạn ngày.
-
-### 5. Lưu ý khi nâng cấp từ bản 3.4.0 → 3.4.1
-- Sau khi ghi đè thư mục mã nguồn mới, vào `chrome://extensions/` và nhấn biểu tượng **Reload (Tải lại)** trên thẻ tiện ích **Solver Core**.
-- Mở lại popup tiện ích và nhấn **LƯU CẤU HÌNH** 1 lần để khởi tạo dữ liệu mặc định cho tính năng **Domain Toggle**.
+   > ⚠️ **Lưu ý:** Giữ API Key bảo mật, tuyệt đối không chia sẻ cho người khác.
+3. Sao chép Key vừa tạo và dán vào ô **API Key** trong tiện ích Solver Core.
+4. Model khuyến nghị: **`gemini-3.1-flash-lite`** (tốc độ phản hồi nhanh và hạn mức RPM/Token cao).
 
 ---
 
-## 🔐 Bảo mật & Quyền riêng tư
+## ⚠️ Lưu ý & Khắc phục sự cố
 
-- **Lưu trữ cục bộ:** Toàn bộ API Key và cấu hình cá nhân được lưu trực tiếp trên trình duyệt của bạn thông qua `chrome.storage.local` / `chrome.storage.sync`.
-- **Không máy chủ trung gian:** Tiện ích gửi trực tiếp nội dung câu hỏi từ trình duyệt đến API chính thức của Google / OpenAI / Anthropic — không đi qua bất kỳ server thứ ba nào.
-- **Mã nguồn mở minh bạch:** Bạn có thể tự kiểm tra toàn bộ mã nguồn trong thư mục cài đặt trước khi sử dụng.
-
----
-
-## 📜 Bản quyền & Điều khoản
-
-- Phát hành theo giấy phép **[MIT License](LICENSE)**.
-- **Miễn trừ trách nhiệm:** Dự án được xây dựng nhằm mục đích nghiên cứu kỹ thuật tự động hóa trình duyệt, kiểm thử giao diện và hỗ trợ ôn tập cá nhân. Người dùng tự chịu trách nhiệm tuân thủ quy chế của cơ sở đào tạo và điều khoản sử dụng của các nền tảng liên quan.
+* **Extension chưa nhận diện câu hỏi trên GDQP-DHDN:** Kiểm tra lại đường dẫn có đúng định dạng `https://bun04.github.io/GDQP-DHDN/...` và đã bấm **Reload** tiện ích sau khi cập nhật hay chưa.
+* **Tool không sửa đáp án ở Chế độ tự chọn:**
+  * Đảm bảo bạn đã gạt bật `Chế độ tự chọn (Sửa câu sai ẩn)` và bấm **LƯU CẤU HÌNH**, sau đó tải lại (F5) trang bài tập.
+  * Kiểm tra API Key và tên Model bằng nút **TEST KẾT NỐI** (có thể do hết hạn mức Rate Limit hoặc mạng gián đoạn).
+* **Tốc độ sửa đáp án:** Ở Chế độ tự chọn, tool không chờ `answerDelay` mà chỉ phụ thuộc vào tốc độ phản hồi thực tế của API AI.
 
 ---
 
-Chúc các bạn học tập hiệu quả và đạt kết quả cao! 🚀
+## 📜 Bản quyền & Điều khoản sử dụng
+
+* **Ý tưởng & Phát triển bởi:** **Hung Nguyen** (Vibe coding).
+* **Mục đích sử dụng:** Dự án được phát triển nhằm mục đích hỗ trợ học tập, nghiên cứu công nghệ và thử nghiệm tự động hóa Web.
+* **Quy định trích dẫn:** Khi tham khảo, fork hoặc phát triển lại từ dự án này, vui lòng ghi rõ nguồn tác giả (**Hung Nguyen**) và đính kèm liên kết trỏ về dự án gốc.
+
+**Chúc các bạn học tập hiệu quả và đạt kết quả cao!** 🚀
