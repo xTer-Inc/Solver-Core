@@ -3,16 +3,43 @@
   let lastSolvedSignature = '';
   let isManualMode = false;
   let isCorrecting = false;
+  let isEnabled = true;
+  let toggleHotkey = 'Ctrl+Q';
 
-  chrome.storage.sync.get(['manualMode']).then(cfg => {
+  function formatHotkeyEvent(e) {
+    const parts = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey) parts.push('Shift');
+    if (e.metaKey) parts.push('Meta');
+    const key = e.key;
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return '';
+    parts.push(key.length === 1 ? key.toUpperCase() : key);
+    return parts.join('+');
+  }
+
+  chrome.storage.sync.get(['manualMode', 'extensionEnabled', 'toggleHotkey']).then(cfg => {
     isManualMode = !!cfg.manualMode;
+    isEnabled = cfg.extensionEnabled !== false;
+    toggleHotkey = cfg.toggleHotkey || 'Ctrl+Q';
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'config' && msg.data) {
       isManualMode = !!msg.data.manualMode;
+      isEnabled = msg.data.extensionEnabled !== false;
+      if (msg.data.toggleHotkey) toggleHotkey = msg.data.toggleHotkey;
     }
   });
+
+  document.addEventListener('keydown', (e) => {
+    const combo = formatHotkeyEvent(e);
+    if (!combo || combo.toLowerCase() !== toggleHotkey.toLowerCase()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isEnabled = !isEnabled;
+    chrome.storage.sync.set({ extensionEnabled: isEnabled });
+  }, true);
 
   function extractQuestions() {
     const containers = document.querySelectorAll(
@@ -22,9 +49,7 @@
 
     if (containers.length > 0) {
       containers.forEach((box) => {
-        const qEl = box.querySelector(
-          '.question-text, .question-title, .q-text, h3, h4, h5, p, .card-title, [class*="title"], [class*="stem"]'
-        );
+        const qEl = box.querySelector('.question-text, .question-title, .q-text, h3, h4, h5, p, .card-title, [class*="title"], [class*="stem"]');
         const qText = qEl ? qEl.innerText.trim() : '';
         if (!qText || qText.length < 5) return;
 
@@ -53,9 +78,7 @@
     }
 
     if (extracted.length === 0) {
-      const qEl = document.querySelector(
-        '#question-text, .question-text, #question, .question, .quiz-question, h2, h3, .card-header'
-      );
+      const qEl = document.querySelector('#question-text, .question-text, #question, .question, .quiz-question, h2, h3, .card-header');
       const qText = qEl ? qEl.innerText.trim() : '';
       if (qText && qText.length >= 5) {
         const rawChoices = document.querySelectorAll(
@@ -106,9 +129,8 @@
     }
   }
 
-  // CHẾ ĐỘ CHẠY ẨN THỦ CÔNG: chỉ kiểm tra & sửa lại đúng câu người dùng vừa click chọn
   document.addEventListener('click', async (e) => {
-    if (!isManualMode || isCorrecting) return;
+    if (!isEnabled || !isManualMode || isCorrecting) return;
 
     const questions = extractQuestions();
     if (questions.length === 0) return;
@@ -117,11 +139,7 @@
     let userPickedIdx = -1;
 
     for (const q of questions) {
-      const idx = q.choices.findIndex(c =>
-        c.element === e.target ||
-        c.element.contains(e.target) ||
-        c.input === e.target
-      );
+      const idx = q.choices.findIndex(c => c.element === e.target || c.element.contains(e.target) || c.input === e.target);
       if (idx !== -1) {
         matchedQ = q;
         userPickedIdx = idx;
@@ -133,12 +151,8 @@
 
     isCorrecting = true;
     try {
-      const indices = await AIProviders.ask(
-        matchedQ.qText,
-        matchedQ.choices.map(c => c.text),
-        matchedQ.isMulti
-      );
-      if (!indices || indices.length === 0) return;
+      const indices = await AIProviders.ask(matchedQ.qText, matchedQ.choices.map(c => c.text), matchedQ.isMulti);
+      if (!isEnabled || !indices || indices.length === 0) return;
 
       if (!matchedQ.isMulti) {
         const correctIdx = indices[0];
@@ -148,34 +162,21 @@
       } else {
         matchedQ.choices.forEach((c, idx) => {
           const shouldCheck = indices.includes(idx);
-          if (c.input && c.input.checked !== shouldCheck) {
-            pickChoice(c);
-          }
+          if (c.input && c.input.checked !== shouldCheck) pickChoice(c);
         });
       }
     } catch (_) {
-      // Chạy ẩn hoàn toàn
     } finally {
       setTimeout(() => { isCorrecting = false; }, 300);
     }
   }, true);
 
   function clickNextButton() {
-    const candidates = document.querySelectorAll(
-      '#next-btn, #btn-next, .next-btn, .btn-next, button, a.btn'
-    );
+    const candidates = document.querySelectorAll('#next-btn, #btn-next, .next-btn, .btn-next, button, a.btn');
     for (let btn of candidates) {
       if (btn.disabled || btn.offsetParent === null) continue;
       const txt = (btn.innerText || btn.value || '').toLowerCase().trim();
-      if (
-        txt === 'tiếp theo' ||
-        txt === 'câu tiếp' ||
-        txt === 'câu tiếp theo' ||
-        txt === 'next' ||
-        txt.includes('câu tiếp') ||
-        txt.includes('tiếp theo') ||
-        txt.includes('next')
-      ) {
+      if (txt === 'tiếp theo' || txt === 'câu tiếp' || txt === 'câu tiếp theo' || txt === 'next' || txt.includes('câu tiếp') || txt.includes('tiếp theo') || txt.includes('next')) {
         btn.click();
         btn.dispatchEvent(new Event('click', { bubbles: true }));
         return true;
@@ -184,10 +185,8 @@
     return false;
   }
 
-  // CHẾ ĐỘ TỰ ĐỘNG CŨ (khi tắt manualMode)
   async function solveGDQP() {
-    if (isManualMode || isRunning) return;
-
+    if (!isEnabled || isManualMode || isRunning) return;
     const qDataList = extractQuestions();
     if (qDataList.length === 0) return;
 
@@ -202,44 +201,28 @@
     const NEXT_WAIT = cfg.delays ? cfg.delays.next : 60000;
 
     let allSuccess = true;
-
     for (let q of qDataList) {
-      if (isManualMode) { isRunning = false; return; }
+      if (!isEnabled || isManualMode) { isRunning = false; return; }
       try {
         const indices = await AIProviders.ask(q.qText, q.choices.map(c => c.text), q.isMulti);
-        if (!indices || indices.length === 0) {
-          allSuccess = false;
-          continue;
-        }
+        if (!indices || indices.length === 0) { allSuccess = false; continue; }
         let pickedAny = false;
-        indices.forEach((idx) => {
-          if (q.choices[idx] && pickChoice(q.choices[idx])) pickedAny = true;
-        });
-        if (!pickedAny) {
-          allSuccess = false;
-          continue;
-        }
+        indices.forEach((idx) => { if (q.choices[idx] && pickChoice(q.choices[idx])) pickedAny = true; });
+        if (!pickedAny) { allSuccess = false; continue; }
         await new Promise(r => setTimeout(r, ANSWER_WAIT));
       } catch (_) {
         allSuccess = false;
       }
     }
 
-    if (!allSuccess || isManualMode) {
-      isRunning = false;
-      return;
-    }
-
+    if (!allSuccess || !isEnabled || isManualMode) { isRunning = false; return; }
     for (let q of qDataList) {
       const hasInputs = q.choices.some(c => c.input);
-      if (hasInputs && !q.choices.some(c => c.input && c.input.checked)) {
-        isRunning = false;
-        return;
-      }
+      if (hasInputs && !q.choices.some(c => c.input && c.input.checked)) { isRunning = false; return; }
     }
 
     await new Promise(r => setTimeout(r, NEXT_WAIT));
-    if (!isManualMode) clickNextButton();
+    if (isEnabled && !isManualMode) clickNextButton();
     isRunning = false;
   }
 
