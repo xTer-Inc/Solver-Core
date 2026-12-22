@@ -1,93 +1,108 @@
-/**
- * Solver Core v3.4.1 — Azota
- * Xử lý quiz Azota: .question-content, .answer-item, .answer-content label.
- */
 (function () {
-  'use strict';
-  const LOG = '[Solver:azota]';
+  let isManualMode = false;
+  let isCorrecting = false;
 
-  function isDisabled(host, cb) {
-    chrome.storage.sync.get(['disabledDomains'], function (cfg) {
-      cb((cfg.disabledDomains || []).indexOf(host) !== -1);
-    });
-  }
+  chrome.storage.sync.get(['manualMode']).then(cfg => {
+    isManualMode = !!cfg.manualMode;
+  });
 
-  async function getDelays() {
-    const cfg = await chrome.storage.sync.get(['delays']);
-    return {
-      answer: cfg.delays ? cfg.delays.answer : 15000,
-      next: cfg.delays ? cfg.delays.next : 60000
-    };
-  }
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === 'config' && msg.data) {
+      isManualMode = !!msg.data.manualMode;
+    }
+  });
 
-  function getQuestion() {
-    const qText = document.querySelector(
-      '.question-content, .question-title, [class*="question"]'
-    )?.innerText;
+  const getQuestion = () => {
+    var qText = document.querySelector('.question-content, .question-title, [class*="question"]')?.innerText || '';
     if (!qText) return null;
-
-    const labels = document.querySelectorAll(
-      '.answer-item, .answer-content label, [class*="answer"] label'
-    );
-    if (labels.length < 2) return null;
-
-    const options = [];
-    labels.forEach(el => {
-      const t = el.innerText?.trim();
+    var options = [];
+    document.querySelectorAll('.answer-item, .answer-content, [class*="answer"] label').forEach(el => {
+      var t = el.innerText?.trim();
       if (t && t.length < 500 && options.indexOf(t) === -1) options.push(t);
     });
-    if (options.length < 2) return null;
-    return { qText, labels, options };
-  }
+    return { question: qText, choices: options };
+  };
 
-  async function solveOne() {
+  // CHẾ ĐỘ CHẠY ẨN THỦ CÔNG
+  document.addEventListener('click', async (e) => {
+    if (!isManualMode || isCorrecting) return;
+
+    const labels = Array.from(document.querySelectorAll('.answer-item, .answer-content label, [class*="answer"] label'));
+    const userPickedIdx = labels.findIndex(el => el === e.target || el.contains(e.target));
+    if (userPickedIdx === -1) return;
+
     const q = getQuestion();
-    if (!q) return;
-    const { answer, next } = await getDelays();
+    if (!q || q.choices.length < 2) return;
 
-    let indices;
+    isCorrecting = true;
     try {
-      indices = await AIProviders.ask(q.qText, q.options, false);
-    } catch (e) {
-      console.error(LOG, 'AI error:', e.message);
-      return;
-    }
-    if (!indices || indices.length === 0) return;
-
-    const idx = indices[0];
-    const label = q.labels[idx];
-    if (!label) return;
-
-    label.click();
-    const input = label.querySelector('input');
-    if (input) {
-      input.click();
-      input.checked = true;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
-    await new Promise(r => setTimeout(r, answer));
-    await new Promise(r => setTimeout(r, next));
-
-    const btns = document.querySelectorAll('button, a');
-    for (const b of btns) {
-      const t = (b.innerText || '').toLowerCase();
-      if ((t.includes('cau tiep') || t.includes('tiếp theo') || t.includes('next')) && !b.disabled) {
-        b.click();
-        break;
+      const indices = await AIProviders.ask(q.question, q.choices, false);
+      if (!indices || indices.length === 0) return;
+      const correctIdx = indices[0];
+      if (userPickedIdx !== correctIdx && labels[correctIdx]) {
+        labels[correctIdx].click();
+        const input = labels[correctIdx].querySelector('input');
+        if (input) {
+          input.click();
+          input.checked = true;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
       }
+    } catch (_) {
+    } finally {
+      setTimeout(() => { isCorrecting = false; }, 300);
     }
-  }
+  }, true);
 
-  isDisabled(location.hostname, function (disabled) {
-    if (disabled) { console.info(LOG, 'disabled on', location.hostname); return; }
-    let lastQ = '';
-    setInterval(() => {
-      const q = getQuestion();
-      if (q && q.qText !== lastQ) {
-        lastQ = q.qText;
-        solveOne();
+  const solveAzota = async () => {
+    if (isManualMode) return;
+    var q = getQuestion();
+    if (!q || q.choices.length < 2) return;
+    
+    const cfg = await chrome.storage.sync.get(['delays']);
+    const ANSWER_WAIT = cfg.delays ? cfg.delays.answer : 15000;
+    const NEXT_WAIT = cfg.delays ? cfg.delays.next : 60000;
+
+    try {
+      var indices = await AIProviders.ask(q.question, q.choices, false);
+      if (!indices || indices.length === 0 || isManualMode) return;
+
+      var idx = indices[0];
+      var labels = document.querySelectorAll('.answer-item, .answer-content label, [class*="answer"] label');
+      if (labels[idx]) {
+        labels[idx].click();
+        var input = labels[idx].querySelector('input');
+        if (input) {
+            input.click();
+            input.checked = true;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } else {
+        return; 
       }
-    }, 2000);
-  });
+      
+      await new Promise(r => setTimeout(r, ANSWER_WAIT));
+      await new Promise(r => setTimeout(r, NEXT_WAIT));
+      if (isManualMode) return;
+      
+      var btns = document.querySelectorAll('button, a');
+      for (var i = 0; i < btns.length; i++) {
+        var t = (btns[i].innerText || '').toLowerCase();
+        if ((t.includes('cau tiep') || t.includes('tiếp theo') || t.includes('next')) && !btns[i].disabled) {
+          btns[i].click();
+          break;
+        }
+      }
+    } catch (_) {}
+  };
+
+  var lastQ = '';
+  setInterval(() => {
+    if (isManualMode) return;
+    var q = getQuestion();
+    if (q && q.question !== lastQ) {
+      lastQ = q.question;
+      solveAzota();
+    }
+  }, 2000);
 })();
