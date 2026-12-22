@@ -9,6 +9,8 @@
   input, select { width: 100%; box-sizing: border-box; background: #111; border: 1px solid #00ffcc; color: #00ffcc; padding: 8px; border-radius: 3px; font-size: 13px; outline: none; }
   input:focus, select:focus { box-shadow: 0 0 10px #00ffcc; }
   input[type="range"]:disabled { opacity: 0.35; cursor: not-allowed; }
+  input.hotkey-input { text-align: center; font-weight: bold; letter-spacing: 1px; cursor: pointer; background: #141a1a; }
+  input.hotkey-input.recording { border-color: #ffcc00; color: #ffcc00; box-shadow: 0 0 10px #ffcc00; }
   button.btn { width: 100%; margin-top: 15px; padding: 10px; background: #00ffcc; color: #000; border: none; border-radius: 3px; font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.3s; }
   button.btn:hover { background: #0ff; box-shadow: 0 0 15px #0ff; }
   .slider-container { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -17,15 +19,25 @@
   .status { font-size: 12px; margin-top: 10px; padding: 8px; border-radius: 3px; text-align: center; display: none;}
   .ok { border: 1px solid #0f0; color: #0f0; background: #001a00; }
   .err { border: 1px solid #f00; color: #f00; background: #1a0000; }
-  .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding: 8px 10px; background: #111; border: 1px solid #333; border-radius: 3px; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 8px 10px; background: #111; border: 1px solid #333; border-radius: 3px; }
   .toggle-row span { font-size: 12px; color: #00ffcc; }
   .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #00ffcc; cursor: pointer; margin: 0; }
   .disabled-label { opacity: 0.4; }
+  .state-on { color: #0f0 !important; }
+  .state-off { color: #f55 !important; }
 </style>
 </head>
 <body>
   <h3>Solver Core V3</h3>
-  
+
+  <div class="toggle-row" style="margin-top: 0;">
+    <span id="extStateLabel" class="state-on">Trạng thái: ĐANG BẬT</span>
+    <input type="checkbox" id="extensionEnabled" checked>
+  </div>
+
+  <label>Phím tắt bật/tắt (Bấm vào ô rồi nhấn phím)</label>
+  <input id="toggleHotkey" class="hotkey-input" type="text" readonly value="Ctrl+Q" title="Bấm vào đây rồi nhấn tổ hợp phím mới">
+
   <label>API Provider</label>
   <select id="provider">
     <option value="gemini">Google Gemini</option>
