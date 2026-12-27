@@ -7,7 +7,8 @@
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { width: 325px; margin: 0; padding: 14px; background: #0f172a; color: #f1f5f9; }
-    .header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
     .app-icon {
       width: 38px;
       height: 38px;
@@ -19,6 +20,44 @@
     .title-wrap { display: flex; flex-direction: column; }
     .title-wrap h2 { margin: 0; font-size: 16px; line-height: 1.2; color: #f8fafc; }
     .version-text { font-size: 11px; color: #38bdf8; margin-top: 2px; font-weight: 500; }
+
+    /* Nút nguồn tròn: Xanh = Mở, Đỏ = Tắt */
+    .power-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #ffffff;
+      transition: transform 0.12s, background-color 0.2s, box-shadow 0.2s;
+      flex: none;
+      padding: 0;
+    }
+    .power-btn:active { transform: scale(0.92); }
+    .power-btn.on {
+      background: #16a34a;
+      box-shadow: 0 0 12px rgba(22, 163, 74, 0.55);
+    }
+    .power-btn.off {
+      background: #dc2626;
+      box-shadow: 0 0 12px rgba(220, 38, 38, 0.55);
+    }
+    .power-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .power-bar.on { background: rgba(22, 163, 74, 0.16); color: #4ade80; border: 1px solid rgba(22, 163, 74, 0.35); }
+    .power-bar.off { background: rgba(220, 38, 38, 0.16); color: #f87171; border: 1px solid rgba(220, 38, 38, 0.35); }
+
     .row { margin-bottom: 10px; }
     label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
     input[type="text"], input[type="password"], select {
@@ -32,11 +71,11 @@
     .toggle-row span { font-size: 12px; }
     input[type="range"] { width: 100%; cursor: pointer; }
     .btns { display: flex; gap: 8px; margin-top: 12px; }
-    button {
+    button.action-btn {
       flex: 1; padding: 8px; border: none; border-radius: 6px;
       font-weight: 600; font-size: 12px; cursor: pointer; transition: opacity 0.15s;
     }
-    button:hover { opacity: 0.9; }
+    button.action-btn:hover { opacity: 0.9; }
     #testBtn { background: #334155; color: #f8fafc; }
     #saveBtn { background: #2563eb; color: #fff; }
     #statusMsg {
@@ -48,16 +87,24 @@
 </head>
 <body>
   <div class="header">
-    <img src="icon.png" alt="Solver Core Logo" class="app-icon" />
-    <div class="title-wrap">
-      <h2>Solver Core V3</h2>
-      <span class="version-text">Phiên bản v1.0.105</span>
+    <div class="brand">
+      <img src="icon.png" alt="Solver Core Logo" class="app-icon" />
+      <div class="title-wrap">
+        <h2>Solver Core V3</h2>
+        <span class="version-text">Phiên bản v1.0.105</span>
+      </div>
     </div>
+    <button id="powerBtn" class="power-btn on" type="button" title="Bật/Tắt nhanh Extension">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+        <line x1="12" y1="2" x2="12" y2="12"></line>
+      </svg>
+    </button>
   </div>
 
-  <div class="toggle-row">
-    <span id="stateLabel">Trạng thái: ĐANG BẬT</span>
-    <input type="checkbox" id="extensionEnabled" checked />
+  <div id="powerBar" class="power-bar on">
+    <span id="stateLabel">Trạng thái: ĐANG MỞ</span>
+    <span id="shortcutHint" style="font-size:11px; opacity:0.85;">Ctrl+Q</span>
   </div>
 
   <div class="toggle-row">
@@ -66,7 +113,7 @@
   </div>
 
   <div class="row">
-    <label for="toggleHotkey">Phím tắt bật/tắt (click để đổi)</label>
+    <label for="toggleHotkey">Phím tắt dự phòng (click để đổi)</label>
     <input type="text" id="toggleHotkey" value="Ctrl+Q" readonly />
   </div>
 
@@ -101,8 +148,8 @@
   </div>
 
   <div class="btns">
-    <button id="testBtn" type="button">TEST KẾT NỐI</button>
-    <button id="saveBtn" type="button">LƯU CẤU HÌNH</button>
+    <button id="testBtn" class="action-btn" type="button">TEST KẾT NỐI</button>
+    <button id="saveBtn" class="action-btn" type="button">LƯU CẤU HÌNH</button>
   </div>
   <div id="statusMsg"></div>
 
