@@ -1,18 +1,24 @@
-# ⚡ Solver Core
+<p align="center">
+  <img src="icon.png" alt="Solver Core Logo" width="110" height="110" style="border-radius: 24px;" />
+</p>
 
-> **Tiện ích mở rộng tự động hóa & hỗ trợ giải bài tập thông minh trên LMS DUT (`quiz-secure-window`), LMS DES UDN, Azota, GDQP-DHDN & CBCC (Open edX) bằng AI (Gemini / OpenAI / Anthropic).**
+<h1 align="center">⚡ Solver Core V3</h1>
 
-[![Version](https://img.shields.io/badge/version-3.3.7-blue.svg?style=flat-square)](https://github.com/)
-[![Platform](https://img.shields.io/badge/platform-LMS%20DUT%20%7C%20LMS%20DES%20%7C%20Azota%20%7C%20GDQP--DHDN%20%7C%20CBCC%20Open%20edX-orange.svg?style=flat-square)](https://github.com/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](https://github.com/)
+<p align="center">
+  <strong>Tiện ích mở rộng tự động hóa &amp; hỗ trợ giải bài tập thông minh trên LMS DUT (thường &amp; <code>quiz-secure-window</code>), LMS DES UDN, Azota, GDQP-DHDN &amp; CBCC (Open edX) bằng AI.</strong>
+</p>
 
-**Solver Core** là tiện ích mở rộng (Browser Extension) giúp tự động phân tích, xử lý và chọn/sửa đáp án bài tập trên các nền tảng **LMS DUT (`lms.dut.udn.vn`)**, **LMS DES UDN (`daotao.des.udn.vn`)**, **Azota (`*.azota.vn`)**, **GDQP-DHDN (`bun04.github.io/GDQP-DHDN/`)** và **CBCC Open edX (`cbcc.binhdanhocvuso.gov.vn`)**.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.105-blue.svg?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/platform-LMS%20DUT%20%7C%20LMS%20DES%20%7C%20Azota%20%7C%20GDQP--DHDN%20%7C%20CBCC%20Open%20edX-orange.svg?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/license-MIT-green.svg?style=flat-square" alt="License" />
+</p>
 
 ---
 
 ## 📑 Mục lục
 
-- [Thông tin bản cập nhật v3.3.7](#-thông-tin-bản-cập-nhật-v337)
+- [Thông tin bản cập nhật v1.0.105](#-thông-tin-bản-cập-nhật-v10105)
 - [Cấu trúc thư mục Extension](#-cấu-trúc-thư-mục-extension)
 - [Hướng dẫn cài đặt (3 bước)](#-hướng-dẫn-cài-đặt-3-bước)
 - [Cấu hình & Sử dụng](#-cấu-hình--sử-dụng)
@@ -22,33 +28,24 @@
 
 ---
 
-## 🆕 Thông tin bản cập nhật v3.3.7
+## 🆕 Thông tin bản cập nhật v1.0.105
 
-### 🛡️ 1. Tối ưu `quiz-secure-window` & Chống quét chuyển tab (`MAIN world`)
-* **Chuyển `stealth.js` sang `world: "MAIN"`:** Khóa trực tiếp `document.hidden`, `document.visibilityState`, `document.hasFocus()` và chặn toàn bộ các listener kiểm tra chuyển tab / mất focus (`visibilitychange`, `blur`, `focusout`, `pagehide`, `fullscreenchange`).
-* **Hoạt động ngầm 100% trong cửa sổ pop-up bảo mật:** Tự động nạp và chạy trên cửa sổ `quiz-secure-window` của Moodle (dù thanh tab và nút `+` bị ẩn), không chèn giao diện hay thông báo đè lên bài thi.
-* **Mở khóa thao tác cơ bản:** Tự động cho phép chuột phải, copy và bôi đen văn bản khi bị script bảo mật cơ bản của Moodle hạn chế.
+### 🔧 1. Sửa lỗi Popup & Giao diện mới (`icon.png`)
+* **Sửa nút `TEST KẾT NỐI`:** Gọi trực tiếp qua `background.js` và hiển thị rõ **`OK (2 + 2 = 4)`** khi API hoạt động hoặc báo chi tiết lỗi nếu sai Key / Model / Limit.
+* **Sửa lỗi lưu cấu hình & thanh trượt thời gian:** Lắng nghe đồng thời `input` / `change` cho cả 2 thanh trượt (`answerDelay`, `nextDelay`), lưu thẳng vào `chrome.storage.sync` và đồng bộ sang toàn bộ tab.
+* **Giao diện mới:** Bổ sung logo **`icon.png`** bo tròn 4 góc kiểu iOS và dòng phiên bản nhỏ **`v1.0.105`** dưới tiêu đề **Solver Core V3** (đồng bộ làm icon extension).
 
-### 🏛️ 2. Nâng cấp CBCC Open edX (`cbcc.binhdanhocvuso.gov.vn`)
-* **Bắt mốc `invideoquiz_v2` & tự nhảy câu hỏi:** Tự động phát hiện mốc giây câu hỏi trong video, tua đến trước mốc để kích hoạt câu hỏi, giải & gửi bài, sau đó chuyển bài tiếp theo.
-* **Chống lặp (No-loop):** Khóa câu hỏi theo `problemId` (`Set<string>`) thay vì DOM element để không bị làm lại khi Open edX re-render HTML.
-* **Bỏ qua câu đã làm:** Quét thấy câu hỏi đã có điểm, `data-attempts-used > 0`, `input.submitted` hoặc nút `Gửi` bị khóa sẽ bỏ qua ngay để chuyển sang câu/bài tiếp theo.
-* **Tự sửa câu sai 1 lần:** Nếu vừa gửi mà báo sai, tự động nhấn **Xem đáp án**, đọc class `.choicegroup_correct`, chọn lại đáp án đúng và gửi lại.
+### 🛡️ 2. Tối ưu LMS DUT (Cả dạng thường & `quiz-secure-window` / trang không có nút Next)
+* **Chuyển `stealth.js` sang `world: "MAIN"`:** Khóa trực tiếp `document.hidden`, `document.visibilityState`, `document.hasFocus()` và chặn toàn bộ listener theo dõi chuyển tab / mất focus (`visibilitychange`, `blur`, `focusout`, `pagehide`, `fullscreenchange`).
+* **Hỗ trợ cả trang quiz không có nút chuyển trang:** Tự động giải toàn bộ câu hỏi trên trang hiện tại và dừng sạch nếu không có nút **Trang tiếp** (tuyệt đối không tự bấm nút nộp bài cuối).
+* **Hoạt động ngầm 100% trong `quiz-secure-window`:** Mở khóa thao tác chuột phải, copy và bôi đen cơ bản; giữ phím tắt **`Ctrl + Q`** để bật/tắt tức thì ngay cả khi thanh công cụ bị ẩn.
 
-### ⌨️ 3. Phím tắt bật/tắt nhanh tùy chỉnh (Mặc định: `Ctrl + Q`)
-* **Bật/tắt tức thì:** Nhấn **`Ctrl + Q`** ngay trong cửa sổ bài tập (kể cả khi `quiz-secure-window` ẩn biểu tượng extension) để bật/tắt nhanh mà không cần mở popup.
-* **Tự đổi phím tắt:** Mở popup **Solver Core**, bấm vào ô **Phím tắt bật/tắt** để ghi nhận tổ hợp phím mới, sau đó nhấn **LƯU CẤU HÌNH**.
+### 🏛️ 3. CBCC Open edX (`cbcc.binhdanhocvuso.gov.vn`)
+* Bắt mốc `invideoquiz_v2`, tự tua tới trước mốc câu hỏi, chống lặp theo `problemId`, bỏ qua câu đã làm và tự sửa câu sai 1 lần bằng nút **Xem đáp án**.
 
-### 🕵️ 4. Chế độ tự chọn — Sửa câu sai ẩn (`manualMode`)
-* Không tự quét hàng loạt, không tự tick câu chưa làm, không tự bấm Next và không hiện thông báo đè lên web.
-* Chỉ khi bạn tự click chọn một đáp án bất kỳ, tool mới âm thầm gọi API kiểm tra: đúng thì giữ nguyên, sai thì tự động chuyển ngay sang đáp án đúng.
-
-### 🌐 5. Hỗ trợ đa nền tảng
-* **LMS DUT** (`lms.dut.udn.vn`) — bao gồm chế độ `quiz-secure-window`
-* **LMS DES UDN** (`daotao.des.udn.vn`)
-* **Azota** (`*.azota.vn`)
-* **GDQP-DHDN** (`bun04.github.io/GDQP-DHDN/`)
-* **CBCC Open edX** (`cbcc.binhdanhocvuso.gov.vn`)
+### ⌨️ 4. Phím tắt & Chế độ tự chọn (`manualMode`)
+* Nhấn **`Ctrl + Q`** (hoặc phím tự đặt) để bật/tắt nhanh.
+* Bật **Chế độ tự chọn (Sửa câu sai ẩn)** để tự làm bài và chỉ để tool âm thầm kiểm tra/chuyển đáp án đúng khi click sai.
 
 ---
 
@@ -83,21 +80,18 @@
 
 ## ⚙️ Cấu hình & Sử dụng
 
-1. Nhấp vào biểu tượng **Solver Core** trên cửa sổ trình duyệt chính (trước khi mở `quiz-secure-window`).
+1. Nhấp vào biểu tượng **Solver Core V3** trên cửa sổ trình duyệt chính (trước khi mở `quiz-secure-window`).
 2. Kiểm tra **Trạng thái** (`ĐANG BẬT` / `ĐANG TẮT`) và tùy chỉnh **Phím tắt bật/tắt** (mặc định `Ctrl+Q`).
-3. Chọn **API Provider** (`Google Gemini`, `OpenAI`, hoặc `Anthropic Claude`), dán **API Key** và nhập tên **Model** (khuyến nghị `gemini-3.1-flash-lite` để tối ưu hạn mức miễn phí).
-4. Tùy chọn chế độ hoạt động:
-   * Bật **Chế độ tự chọn (Sửa câu sai ẩn)** nếu muốn tự làm bài và chỉ để tool sửa lại các câu click sai.
-   * Hoặc tắt chế độ này để dùng chế độ tự động giải kèm chỉnh thời gian **Chờ chọn đáp án** và **Chờ chuyển câu - Next**.
-5. Nhấn **TEST KẾT NỐI** để kiểm tra API, sau đó nhấn **LƯU CẤU HÌNH**.
+3. Chọn **API Provider** (`Google Gemini`, `OpenAI`, hoặc `Anthropic Claude`), dán **API Key** và nhập tên **Model** (khuyến nghị `gemini-3.1-flash-lite`).
+4. Kéo thanh trượt chỉnh thời gian **Chờ chọn đáp án** / **Chờ chuyển câu (Next)** hoặc bật **Chế độ tự chọn (Sửa câu sai ẩn)**.
+5. Nhấn **TEST KẾT NỐI** (sẽ hiện **`OK (2 + 2 = 4)`** nếu thành công), sau đó nhấn **LƯU CẤU HÌNH**.
 
 ---
 
 ## ⚠️ Lưu ý & Khắc phục sự cố
 
 * **Khuyến nghị Model:** Ưu tiên dùng **`gemini-3.1-flash-lite`** hoặc **`gemini-3.5-flash-lite`** để có hạn mức RPM/Token cao nhất.
-* **Sử dụng trong `quiz-secure-window`:** Cấu hình sẵn API Key & chế độ ở cửa sổ trình duyệt chính trước khi bấm "Bắt đầu kiểm tra"; khi đã vào cửa sổ pop-up, dùng phím tắt **`Ctrl + Q`** để bật/tắt.
-* **Tool dừng khi lỗi API:** Thường do chạm giới hạn Rate Limit hoặc mất mạng. Hãy thử đổi Model hoặc thay API Key mới.
+* **Sử dụng trong `quiz-secure-window`:** Cấu hình sẵn API Key & chế độ ở cửa sổ chính trước khi bấm "Bắt đầu kiểm tra"; khi vào cửa sổ pop-up, dùng phím tắt **`Ctrl + Q`** để bật/tắt.
 * **Extension không chạy sau khi cập nhật:** Vào `chrome://extensions/` hoặc `edge://extensions/` nhấn **Reload**, sau đó tải lại (`F5`) trang bài tập.
 
 ---
