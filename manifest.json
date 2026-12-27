@@ -1,8 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Solver Core V3",
-  "version": "3.3.7",
-  "description": "Archive solver optimized for LMS DUT (quiz-secure-window), LMS DES UDN, Azota, GDQP-DHDN & CBCC Open edX",
+  "version": "1.0.105",
+  "description": "Archive solver optimized for LMS DUT (normal & quiz-secure-window), LMS DES UDN, Azota, GDQP-DHDN & CBCC Open edX",
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
   "permissions": [
     "storage",
     "scripting",
@@ -105,11 +110,15 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_icon": "icon.png"
+    "default_icon": {
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
+    }
   },
   "web_accessible_resources": [
     {
-      "resources": ["inject.js", "stealth.js"],
+      "resources": ["inject.js", "stealth.js", "icon.png"],
       "matches": ["<all_urls>"]
     }
   ]
