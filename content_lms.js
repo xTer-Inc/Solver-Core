@@ -3,6 +3,7 @@
   let isManualMode = false;
   let toggleHotkey = 'Ctrl+Q';
   let isWorking = false;
+  let scanTimer = null;
   const completedIds = new Set();
 
   function formatHotkeyEvent(e) {
@@ -17,27 +18,57 @@
     return parts.join('+');
   }
 
+  function applyEnabledState(enabled) {
+    isEnabled = !!enabled;
+    if (!isEnabled) {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+    } else {
+      if (!scanTimer) {
+        scanTimer = setInterval(scanMoodle, 2000);
+        scanMoodle();
+      }
+    }
+  }
+
   chrome.storage.sync.get(['manualMode', 'extensionEnabled', 'toggleHotkey']).then(cfg => {
     isManualMode = !!cfg.manualMode;
-    isEnabled = cfg.extensionEnabled !== false;
     toggleHotkey = cfg.toggleHotkey || 'Ctrl+Q';
+    applyEnabledState(cfg.extensionEnabled !== false);
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'sync') return;
+    if (changes.extensionEnabled) {
+      applyEnabledState(changes.extensionEnabled.newValue !== false);
+    }
+    if (changes.manualMode) {
+      isManualMode = !!changes.manualMode.newValue;
+    }
+    if (changes.toggleHotkey && changes.toggleHotkey.newValue) {
+      toggleHotkey = changes.toggleHotkey.newValue;
+    }
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'config' && msg.data) {
+    if (!msg) return;
+    if (msg.type === 'setEnabled') {
+      applyEnabledState(msg.enabled);
+    } else if (msg.type === 'config' && msg.data) {
       isManualMode = !!msg.data.manualMode;
-      isEnabled = msg.data.extensionEnabled !== false;
       if (msg.data.toggleHotkey) toggleHotkey = msg.data.toggleHotkey;
     }
   });
 
+  // Phím tắt dự phòng (song song với chrome.commands)
   document.addEventListener('keydown', (e) => {
     const combo = formatHotkeyEvent(e);
     if (!combo || combo.toLowerCase() !== toggleHotkey.toLowerCase()) return;
     e.preventDefault();
     e.stopPropagation();
-    isEnabled = !isEnabled;
-    chrome.storage.sync.set({ extensionEnabled: isEnabled });
+    chrome.runtime.sendMessage({ type: 'togglePower' }, () => {});
   }, true);
 
   function sleep(ms) {
@@ -83,7 +114,6 @@
     const nextBtn = document.querySelector('input.mod_quiz-next-nav, button.mod_quiz-next-nav');
     if (!nextBtn || nextBtn.disabled) return null;
     const val = (nextBtn.value || nextBtn.innerText || '').toLowerCase();
-    // Không tự bấm nộp bài cuối ("Finish attempt" / "Nộp bài" / "Kết thúc")
     if (val.includes('finish') || val.includes('nộp') || val.includes('kết thúc') || val.includes('hoàn thành')) {
       return null;
     }
@@ -133,7 +163,6 @@
 
       if (!isEnabled || isManualMode) return;
 
-      // Chỉ chuyển trang nếu tồn tại nút "Trang tiếp" (nếu trang quiz dồn 1 trang không có nút Next thì dừng sạch)
       const nextBtn = findNextButton();
       if (nextBtn) {
         await sleep(nextDelay);
@@ -143,6 +172,4 @@
       isWorking = false;
     }
   }
-
-  setInterval(scanMoodle, 2000);
 })();
