@@ -1,124 +1,113 @@
-/**
- * Solver Core v3.4.1 — AI Bridge
- * Adapter cho Gemini / OpenAI / Anthropic. Trả về mảng index đáp án.
- * Có retry 1 lần khi AI trả về sai format.
- */
-const AIProviders = {
-  async openai(key, model, prompt) {
-    const r = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify({
-        model: model,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0
-      })
-    });
-    const j = await r.json();
-    if (j.error) throw new Error(j.error.message);
-    return j.choices[0].message.content;
-  },
+window.AIProviders = (function () {
+  function parseIndices(rawText, maxCount) {
+    if (!rawText) return [];
+    const cleaned = rawText.trim();
+    const jsonMatch = cleaned.match(/\[[\s\d,]+\]/);
+    if (jsonMatch) {
+      try {
+        const arr = JSON.parse(jsonMatch[0]);
+        if (Array.isArray(arr)) {
+          return arr.map(Number).filter(n => !Number.isNaN(n) && n >= 0 && n < maxCount);
+        }
+      } catch (_) {}
+    }
+    const nums = cleaned.match(/\d+/g);
+    if (nums) {
+      return [...new Set(nums.map(Number).filter(n => !Number.isNaN(n) && n >= 0 && n < maxCount))];
+    }
+    return [];
+  }
 
-  async gemini(key, model, prompt) {
-    const r = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + key,
-      {
+  function buildPrompt(question, choices, isMulti) {
+    const letters = choices.map((c, idx) => `${idx}: ${c}`).join('\n');
+    const rule = isMulti
+      ? 'Chọn TẤT CẢ các đáp án đúng. Chỉ trả về mảng JSON chứa chỉ số (bắt đầu từ 0), ví dụ: [0, 2]. Không giải thích.'
+      : 'Chọn 1 đáp án đúng nhất. Chỉ trả về mảng JSON chứa 1 chỉ số (bắt đầu từ 0), ví dụ: [1]. Không giải thích.';
+    return `Câu hỏi:\n${question}\n\nCác lựa chọn:\n${letters}\n\n${rule}`;
+  }
+
+  function callViaBackground(url, options) {
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ type: 'fetchAI', url, options }, (resp) => {
+        if (chrome.runtime.lastError) {
+          return reject(new Error(chrome.runtime.lastError.message));
+        }
+        if (!resp || !resp.ok) {
+          return reject(new Error(resp?.error || `HTTP ${resp?.status || 'ERR'}`));
+        }
+        resolve(resp.text);
+      });
+    });
+  }
+
+  async function ask(question, choices, isMulti = false) {
+    const cfg = await chrome.storage.sync.get(['provider', 'apiKey', 'model']);
+    const provider = cfg.provider || 'gemini';
+    const apiKey = (cfg.apiKey || '').trim();
+    const model = (cfg.model || '').trim() || 'gemini-3.1-flash-lite';
+    if (!apiKey) throw new Error('Missing API Key');
+
+    const prompt = buildPrompt(question, choices, isMulti);
+    let replyText = '';
+
+    if (provider === 'gemini') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const body = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.1 }
+      };
+      const raw = await callViaBackground(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-      }
-    );
-    const j = await r.json();
-    if (j.error) throw new Error(j.error.message);
-    return j.candidates[0].content.parts[0].text;
-  },
-
-  async anthropic(key, model, prompt) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
-      },
-      body: JSON.stringify({
-        model: model,
-        max_tokens: 1024,
+        body: JSON.stringify(body)
+      });
+      const json = JSON.parse(raw);
+      replyText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    } else if (provider === 'openai') {
+      const url = 'https://api.openai.com/v1/chat/completions';
+      const body = {
+        model: model || 'gpt-4o-mini',
+        temperature: 0.1,
         messages: [{ role: 'user', content: prompt }]
-      })
-    });
-    const j = await r.json();
-    if (j.error) throw new Error(j.error.message);
-    return j.content[0].text;
-  },
-
-  _buildPrompt(question, choices, isMulti, strict) {
-    const list = choices.map((c, i) => i + '. ' + c).join('\n');
-    const jsonShape = isMulti
-      ? '{"answers":[<cac index dung>]}'
-      : '{"answers":[<index dung>]}';
-    const task = isMulti
-      ? 'Chon TAT CA dap an dung.'
-      : 'Chon 1 dap an dung nhat.';
-    const strictNote = strict
-      ? '\nQUAN TRONG: Chi tra ve JSON hop le, khong giai thich, khong markdown, khong codeblock.'
-      : '';
-    return task + ' CHI tra ve JSON: ' + jsonShape + '.' + strictNote +
-      '\nCau hoi: ' + question + '\nDap an:\n' + list;
-  },
-
-  async _callProvider(provider, key, model, prompt) {
-    if (provider === 'openai') return AIProviders.openai(key, model, prompt);
-    if (provider === 'gemini') return AIProviders.gemini(key, model, prompt);
-    if (provider === 'anthropic') return AIProviders.anthropic(key, model, prompt);
-    throw new Error('Chua chon provider');
-  },
-
-  _parse(raw, choiceCount) {
-    const m = raw.match(/\{[\s\S]*\}/);
-    const text = m ? m[0] : raw;
-    const parsed = JSON.parse(text);
-
-    let answers = null;
-    if (Array.isArray(parsed.answers)) answers = parsed.answers;
-    else if (typeof parsed.index === 'number') answers = [parsed.index];
-    else if (typeof parsed.answer === 'number') answers = [parsed.answer];
-    else if (typeof parsed.answer === 'string') {
-      // AI có thể trả về "A", "B" thay vì số
-      const map = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5 };
-      const k = parsed.answer.trim().toLowerCase();
-      if (k in map) answers = [map[k]];
+      };
+      const raw = await callViaBackground(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`
+        },
+        body: JSON.stringify(body)
+      });
+      const json = JSON.parse(raw);
+      replyText = json?.choices?.[0]?.message?.content || '';
+    } else if (provider === 'anthropic') {
+      const url = 'https://api.anthropic.com/v1/messages';
+      const body = {
+        model: model || 'claude-3-5-haiku-latest',
+        max_tokens: 128,
+        temperature: 0.1,
+        messages: [{ role: 'user', content: prompt }]
+      };
+      const raw = await callViaBackground(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify(body)
+      });
+      const json = JSON.parse(raw);
+      replyText = json?.content?.[0]?.text || '';
     }
 
-    if (!answers) throw new Error('AI tra ve sai format');
-
-    // Lọc index hợp lệ
-    answers = answers
-      .map(n => parseInt(n, 10))
-      .filter(n => Number.isInteger(n) && n >= 0 && n < choiceCount);
-
-    if (answers.length === 0) throw new Error('AI tra ve index khong hop le');
-    return answers;
-  },
-
-  async ask(question, choices, isMulti = false) {
-    const cfg = await chrome.storage.sync.get(['provider', 'apiKey', 'model']);
-    if (!cfg.apiKey) throw new Error('Chua cau hinh API key');
-    if (!cfg.model) throw new Error('Chua cau hinh model');
-
-    // Attempt 1
-    try {
-      const prompt = AIProviders._buildPrompt(question, choices, isMulti, false);
-      const raw = await AIProviders._callProvider(cfg.provider, cfg.apiKey, cfg.model, prompt);
-      return AIProviders._parse(raw, choices.length);
-    } catch (e1) {
-      console.warn('[Solver:ai] Attempt 1 failed:', e1.message, '— retrying strict');
-    }
-
-    // Attempt 2 (strict prompt)
-    const prompt2 = AIProviders._buildPrompt(question, choices, isMulti, true);
-    const raw2 = await AIProviders._callProvider(cfg.provider, cfg.apiKey, cfg.model, prompt2);
-    return AIProviders._parse(raw2, choices.length);
+    return parseIndices(replyText, choices.length);
   }
-};
+
+  async function testConnection() {
+    const res = await ask('1 + 1 bằng mấy?', ['1', '2', '3', '4'], false);
+    return res.length > 0 && res[0] === 1;
+  }
+
+  return { ask, testConnection };
+})();
