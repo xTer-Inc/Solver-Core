@@ -32,23 +32,28 @@ window.AIProviders = (function () {
         if (chrome.runtime.lastError) {
           return reject(new Error(chrome.runtime.lastError.message));
         }
-        if (!resp || !resp.ok) {
-          return reject(new Error(resp?.error || `HTTP ${resp?.status || 'ERR'}`));
+        if (!resp) {
+          return reject(new Error('Không nhận được phản hồi từ background.'));
+        }
+        if (!resp.ok) {
+          let detail = resp.error || `HTTP ${resp.status || 'ERR'}`;
+          try {
+            const errJson = JSON.parse(resp.text || '{}');
+            detail = errJson?.error?.message || detail;
+          } catch (_) {}
+          return reject(new Error(detail));
         }
         resolve(resp.text);
       });
     });
   }
 
-  async function ask(question, choices, isMulti = false) {
-    const cfg = await chrome.storage.sync.get(['provider', 'apiKey', 'model']);
+  async function callRaw(prompt, overrideCfg = null) {
+    const cfg = overrideCfg || await chrome.storage.sync.get(['provider', 'apiKey', 'model']);
     const provider = cfg.provider || 'gemini';
     const apiKey = (cfg.apiKey || '').trim();
     const model = (cfg.model || '').trim() || 'gemini-3.1-flash-lite';
-    if (!apiKey) throw new Error('Missing API Key');
-
-    const prompt = buildPrompt(question, choices, isMulti);
-    let replyText = '';
+    if (!apiKey) throw new Error('Chưa nhập API Key.');
 
     if (provider === 'gemini') {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -62,7 +67,7 @@ window.AIProviders = (function () {
         body: JSON.stringify(body)
       });
       const json = JSON.parse(raw);
-      replyText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     } else if (provider === 'openai') {
       const url = 'https://api.openai.com/v1/chat/completions';
       const body = {
@@ -79,7 +84,7 @@ window.AIProviders = (function () {
         body: JSON.stringify(body)
       });
       const json = JSON.parse(raw);
-      replyText = json?.choices?.[0]?.message?.content || '';
+      return json?.choices?.[0]?.message?.content || '';
     } else if (provider === 'anthropic') {
       const url = 'https://api.anthropic.com/v1/messages';
       const body = {
@@ -98,15 +103,24 @@ window.AIProviders = (function () {
         body: JSON.stringify(body)
       });
       const json = JSON.parse(raw);
-      replyText = json?.content?.[0]?.text || '';
+      return json?.content?.[0]?.text || '';
     }
+    throw new Error('Provider không hợp lệ.');
+  }
 
+  async function ask(question, choices, isMulti = false) {
+    const prompt = buildPrompt(question, choices, isMulti);
+    const replyText = await callRaw(prompt);
     return parseIndices(replyText, choices.length);
   }
 
-  async function testConnection() {
-    const res = await ask('1 + 1 bằng mấy?', ['1', '2', '3', '4'], false);
-    return res.length > 0 && res[0] === 1;
+  async function testConnection(overrideCfg = null) {
+    const reply = await callRaw('2 + 2 bằng mấy? Chỉ trả lời đúng 1 con số.', overrideCfg);
+    const cleaned = (reply || '').trim();
+    if (cleaned.includes('4')) {
+      return { ok: true, message: 'OK (2 + 2 = 4)' };
+    }
+    return { ok: false, message: `Phản hồi lạ: ${cleaned || '(rỗng)'}` };
   }
 
   return { ask, testConnection };
