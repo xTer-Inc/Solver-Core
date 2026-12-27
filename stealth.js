@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-  // 1. Giả lập trang luôn ở trạng thái hiển thị & đang focus
   try {
     Object.defineProperty(Document.prototype, 'hidden', {
       get: () => false,
@@ -24,7 +23,6 @@
     };
   } catch (_) {}
 
-  // 2. Chặn toàn bộ sự kiện theo dõi chuyển tab / mất focus trên window & document
   const BLOCKED_EVENTS = new Set([
     'visibilitychange',
     'webkitvisibilitychange',
@@ -54,7 +52,6 @@
     return origWinAddEvent.call(this, type, listener, options);
   };
 
-  // 3. Chặn gán trực tiếp qua thuộc tính onblur / onvisibilitychange
   try {
     ['onblur', 'onfocusout', 'onvisibilitychange', 'onpagehide'].forEach(prop => {
       Object.defineProperty(window, prop, {
@@ -70,7 +67,6 @@
     });
   } catch (_) {}
 
-  // 4. Mở khóa các chặn cơ bản (chuột phải, copy, select) của Moodle quiz-secure-window
   const ALLOW_EVENTS = ['contextmenu', 'copy', 'cut', 'selectstart', 'dragstart'];
   ALLOW_EVENTS.forEach(ev => {
     window.addEventListener(ev, (e) => e.stopImmediatePropagation(), true);
