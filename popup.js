@@ -1,6 +1,8 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const elEnabled = document.getElementById('extensionEnabled');
+  const elPowerBtn = document.getElementById('powerBtn');
+  const elPowerBar = document.getElementById('powerBar');
   const elStateLabel = document.getElementById('stateLabel');
+  const elShortcutHint = document.getElementById('shortcutHint');
   const elManual = document.getElementById('manualMode');
   const elHotkey = document.getElementById('toggleHotkey');
   const elProvider = document.getElementById('provider');
@@ -15,13 +17,23 @@ document.addEventListener('DOMContentLoaded', () => {
   const elSaveBtn = document.getElementById('saveBtn');
   const elTestBtn = document.getElementById('testBtn');
 
+  let currentEnabled = true;
+
   function setStatus(text, color = '#94a3b8') {
     elStatus.style.color = color;
     elStatus.textContent = text;
   }
 
-  function updateUIState() {
-    elStateLabel.textContent = elEnabled.checked ? 'Trạng thái: ĐANG BẬT' : 'Trạng thái: ĐANG TẮT';
+  function renderPowerUI(enabled) {
+    currentEnabled = !!enabled;
+    elPowerBtn.classList.toggle('on', currentEnabled);
+    elPowerBtn.classList.toggle('off', !currentEnabled);
+    elPowerBar.classList.toggle('on', currentEnabled);
+    elPowerBar.classList.toggle('off', !currentEnabled);
+    elStateLabel.textContent = currentEnabled ? 'Trạng thái: ĐANG MỞ' : 'Trạng thái: ĐÃ TẮT';
+  }
+
+  function updateDelayBoxState() {
     elDelayBox.classList.toggle('disabled', elManual.checked);
   }
 
@@ -30,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     elNextVal.textContent = elNextDelay.value;
   }
 
+  // Nạp cấu hình ban đầu
   chrome.storage.sync.get([
     'extensionEnabled',
     'manualMode',
@@ -43,9 +56,10 @@ document.addEventListener('DOMContentLoaded', () => {
       setStatus(`Lỗi đọc cấu hình: ${chrome.runtime.lastError.message}`, '#f87171');
       return;
     }
-    elEnabled.checked = cfg.extensionEnabled !== false;
+    renderPowerUI(cfg.extensionEnabled !== false);
     elManual.checked = !!cfg.manualMode;
     elHotkey.value = cfg.toggleHotkey || 'Ctrl+Q';
+    elShortcutHint.textContent = elHotkey.value;
     elProvider.value = cfg.provider || 'gemini';
     elApiKey.value = cfg.apiKey || '';
     elModel.value = cfg.model || 'gemini-3.1-flash-lite';
@@ -54,13 +68,33 @@ document.addEventListener('DOMContentLoaded', () => {
     elAnswerDelay.value = String(ans);
     elNextDelay.value = String(nxt);
     syncDelayLabels();
-    updateUIState();
+    updateDelayBoxState();
   });
 
-  elEnabled.addEventListener('change', updateUIState);
-  elManual.addEventListener('change', updateUIState);
+  // Đồng bộ tức thì nếu bấm phím tắt Ctrl+Q khi popup đang mở
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && changes.extensionEnabled) {
+      renderPowerUI(changes.extensionEnabled.newValue !== false);
+    }
+  });
 
-  // Fix thanh trượt không cập nhật số khi kéo
+  // Nút nguồn bật/tắt tức thì (KHÔNG liên quan nút Lưu cấu hình)
+  elPowerBtn.addEventListener('click', () => {
+    const nextState = !currentEnabled;
+    chrome.runtime.sendMessage({ type: 'togglePower', enabled: nextState }, (resp) => {
+      if (resp && typeof resp.enabled === 'boolean') {
+        renderPowerUI(resp.enabled);
+        setStatus(resp.enabled ? 'Đã MỞ extension!' : 'Đã TẮT extension hoàn toàn!', resp.enabled ? '#4ade80' : '#f87171');
+      } else {
+        chrome.storage.sync.set({ extensionEnabled: nextState }, () => {
+          renderPowerUI(nextState);
+        });
+      }
+    });
+  });
+
+  elManual.addEventListener('change', updateDelayBoxState);
+
   ['input', 'change'].forEach(evt => {
     elAnswerDelay.addEventListener(evt, syncDelayLabels);
     elNextDelay.addEventListener(evt, syncDelayLabels);
@@ -77,11 +111,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return;
     parts.push(key.length === 1 ? key.toUpperCase() : key);
     elHotkey.value = parts.join('+');
+    elShortcutHint.textContent = elHotkey.value;
   });
 
-  function collectConfig() {
+  // CHỈ lưu các cấu hình còn lại — TUYỆT ĐỐI KHÔNG ghi đè extensionEnabled
+  function collectOtherConfig() {
     return {
-      extensionEnabled: elEnabled.checked,
       manualMode: elManual.checked,
       toggleHotkey: elHotkey.value || 'Ctrl+Q',
       provider: elProvider.value,
@@ -95,16 +130,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   elSaveBtn.addEventListener('click', () => {
-    const data = collectConfig();
+    const data = collectOtherConfig();
     chrome.storage.sync.set(data, () => {
       if (chrome.runtime.lastError) {
         setStatus(`Lỗi lưu cấu hình: ${chrome.runtime.lastError.message}`, '#f87171');
         return;
       }
       chrome.runtime.sendMessage({ type: 'broadcastConfig', data }, () => {});
-      setStatus('Đã lưu & đồng bộ cho tất cả các tab!', '#4ade80');
+      setStatus('Đã lưu cấu hình (giữ nguyên trạng thái nguồn)!', '#4ade80');
       setTimeout(() => {
-        if (elStatus.textContent === 'Đã lưu & đồng bộ cho tất cả các tab!') {
+        if (elStatus.textContent === 'Đã lưu cấu hình (giữ nguyên trạng thái nguồn)!') {
           setStatus('');
         }
       }, 2500);
@@ -112,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   elTestBtn.addEventListener('click', async () => {
-    const cfg = collectConfig();
+    const cfg = collectOtherConfig();
     if (!cfg.apiKey) {
       setStatus('Vui lòng nhập API Key trước khi test!', '#f87171');
       return;
