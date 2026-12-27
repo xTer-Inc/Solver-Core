@@ -30,22 +30,22 @@
 
 ## 🆕 Thông tin bản cập nhật v1.0.105
 
-### 🔧 1. Sửa lỗi Popup & Giao diện mới (`icon.png`)
-* **Sửa nút `TEST KẾT NỐI`:** Gọi trực tiếp qua `background.js` và hiển thị rõ **`OK (2 + 2 = 4)`** khi API hoạt động hoặc báo chi tiết lỗi nếu sai Key / Model / Limit.
-* **Sửa lỗi lưu cấu hình & thanh trượt thời gian:** Lắng nghe đồng thời `input` / `change` cho cả 2 thanh trượt (`answerDelay`, `nextDelay`), lưu thẳng vào `chrome.storage.sync` và đồng bộ sang toàn bộ tab.
-* **Giao diện mới:** Bổ sung logo **`icon.png`** bo tròn 4 góc kiểu iOS và dòng phiên bản nhỏ **`v1.0.105`** dưới tiêu đề **Solver Core V3** (đồng bộ làm icon extension).
+### ⚡ 1. Nút nguồn Đỏ/Xanh & Phím tắt `Ctrl+Q` siêu nhạy (Dừng 100%)
+* **Đăng ký phím tắt cấp trình duyệt (`chrome.commands`):** Nhấn **`Ctrl + Q`** ở bất kỳ đâu (kể cả trong `quiz-secure-window` hoặc iframe) sẽ bật/tắt ngay lập tức và **dừng hoàn toàn** mọi vòng lặp quét / gọi AI / click đáp án.
+* **Nút nguồn độc lập trên Popup:** Nút tròn màu **Xanh = Đang mở**, **Đỏ = Đã tắt**, đồng bộ với badge `ON`/`OFF` trên biểu tượng extension.
+* **Tách riêng nút Lưu cấu hình:** Bấm **LƯU CẤU HÌNH** chỉ lưu Provider, API Key, Model, Delay, Chế độ tự chọn & Phím tắt dự phòng — tuyệt đối không ghi đè trạng thái bật/tắt.
 
-### 🛡️ 2. Tối ưu LMS DUT (Cả dạng thường & `quiz-secure-window` / trang không có nút Next)
-* **Chuyển `stealth.js` sang `world: "MAIN"`:** Khóa trực tiếp `document.hidden`, `document.visibilityState`, `document.hasFocus()` và chặn toàn bộ listener theo dõi chuyển tab / mất focus (`visibilitychange`, `blur`, `focusout`, `pagehide`, `fullscreenchange`).
-* **Hỗ trợ cả trang quiz không có nút chuyển trang:** Tự động giải toàn bộ câu hỏi trên trang hiện tại và dừng sạch nếu không có nút **Trang tiếp** (tuyệt đối không tự bấm nút nộp bài cuối).
-* **Hoạt động ngầm 100% trong `quiz-secure-window`:** Mở khóa thao tác chuột phải, copy và bôi đen cơ bản; giữ phím tắt **`Ctrl + Q`** để bật/tắt tức thì ngay cả khi thanh công cụ bị ẩn.
+### 🔧 2. Popup & Giao diện (`icon.png`)
+* **Nút `TEST KẾT NỐI`:** Hiển thị rõ **`OK (2 + 2 = 4)`** khi thành công hoặc báo chi tiết lỗi API.
+* **Thanh trượt thời gian:** Lắng nghe `input`/`change` cập nhật con số `ms` ngay khi kéo.
+* **Giao diện mới:** Logo **`icon.png`** bo tròn 4 góc kiểu iOS và dòng **`Phiên bản v1.0.105`** dưới tiêu đề **Solver Core V3**.
 
-### 🏛️ 3. CBCC Open edX (`cbcc.binhdanhocvuso.gov.vn`)
+### 🛡️ 3. Tối ưu LMS DUT (Dạng thường, `quiz-secure-window` & trang không có nút Next)
+* **Chuyển `stealth.js` sang `world: "MAIN"`:** Khóa `document.hidden`, `document.visibilityState`, `document.hasFocus()` và chặn toàn bộ listener theo dõi chuyển tab / mất focus (`visibilitychange`, `blur`, `focusout`, `pagehide`, `fullscreenchange`).
+* **Hỗ trợ cả trang quiz không có nút chuyển trang:** Tự giải hết câu trên trang rồi dừng sạch, không tự bấm nút nộp bài cuối.
+
+### 🏛️ 4. CBCC Open edX (`cbcc.binhdanhocvuso.gov.vn`)
 * Bắt mốc `invideoquiz_v2`, tự tua tới trước mốc câu hỏi, chống lặp theo `problemId`, bỏ qua câu đã làm và tự sửa câu sai 1 lần bằng nút **Xem đáp án**.
-
-### ⌨️ 4. Phím tắt & Chế độ tự chọn (`manualMode`)
-* Nhấn **`Ctrl + Q`** (hoặc phím tự đặt) để bật/tắt nhanh.
-* Bật **Chế độ tự chọn (Sửa câu sai ẩn)** để tự làm bài và chỉ để tool âm thầm kiểm tra/chuyển đáp án đúng khi click sai.
 
 ---
 
@@ -81,7 +81,7 @@
 ## ⚙️ Cấu hình & Sử dụng
 
 1. Nhấp vào biểu tượng **Solver Core V3** trên cửa sổ trình duyệt chính (trước khi mở `quiz-secure-window`).
-2. Kiểm tra **Trạng thái** (`ĐANG BẬT` / `ĐANG TẮT`) và tùy chỉnh **Phím tắt bật/tắt** (mặc định `Ctrl+Q`).
+2. Dùng **nút nguồn tròn** (Xanh = Mở, Đỏ = Tắt) hoặc nhấn **`Ctrl + Q`** để bật/tắt nhanh bất kỳ lúc nào.
 3. Chọn **API Provider** (`Google Gemini`, `OpenAI`, hoặc `Anthropic Claude`), dán **API Key** và nhập tên **Model** (khuyến nghị `gemini-3.1-flash-lite`).
 4. Kéo thanh trượt chỉnh thời gian **Chờ chọn đáp án** / **Chờ chuyển câu (Next)** hoặc bật **Chế độ tự chọn (Sửa câu sai ẩn)**.
 5. Nhấn **TEST KẾT NỐI** (sẽ hiện **`OK (2 + 2 = 4)`** nếu thành công), sau đó nhấn **LƯU CẤU HÌNH**.
@@ -91,7 +91,7 @@
 ## ⚠️ Lưu ý & Khắc phục sự cố
 
 * **Khuyến nghị Model:** Ưu tiên dùng **`gemini-3.1-flash-lite`** hoặc **`gemini-3.5-flash-lite`** để có hạn mức RPM/Token cao nhất.
-* **Sử dụng trong `quiz-secure-window`:** Cấu hình sẵn API Key & chế độ ở cửa sổ chính trước khi bấm "Bắt đầu kiểm tra"; khi vào cửa sổ pop-up, dùng phím tắt **`Ctrl + Q`** để bật/tắt.
+* **Kiểm tra phím tắt `Ctrl + Q`:** Nếu phím tắt bị trùng trên trình duyệt, bạn có thể kiểm tra/đổi trực tiếp tại **`edge://extensions/shortcuts`** (Edge) hoặc **`chrome://extensions/shortcuts`** (Chrome).
 * **Extension không chạy sau khi cập nhật:** Vào `chrome://extensions/` hoặc `edge://extensions/` nhấn **Reload**, sau đó tải lại (`F5`) trang bài tập.
 
 ---
