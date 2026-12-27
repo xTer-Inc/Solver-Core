@@ -1,9 +1,9 @@
 (function () {
-  const processingQuestions = new WeakSet();
-  const correctedInputs = new WeakSet();
-  let isManualMode = false;
   let isEnabled = true;
+  let isManualMode = false;
   let toggleHotkey = 'Ctrl+Q';
+  let isWorking = false;
+  const completedIds = new Set();
 
   function formatHotkeyEvent(e) {
     const parts = [];
@@ -21,9 +21,6 @@
     isManualMode = !!cfg.manualMode;
     isEnabled = cfg.extensionEnabled !== false;
     toggleHotkey = cfg.toggleHotkey || 'Ctrl+Q';
-    if (isEnabled && !isManualMode) {
-      setTimeout(solvePage, 2000);
-    }
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
@@ -34,7 +31,6 @@
     }
   });
 
-  // Lắng nghe phím tắt tùy chỉnh để bật/tắt nhanh extension (mặc định Ctrl+Q)
   document.addEventListener('keydown', (e) => {
     const combo = formatHotkeyEvent(e);
     if (!combo || combo.toLowerCase() !== toggleHotkey.toLowerCase()) return;
@@ -44,130 +40,97 @@
     chrome.storage.sync.set({ extensionEnabled: isEnabled });
   }, true);
 
-  // CHẾ ĐỘ CHẠY ẨN THỦ CÔNG
+  function sleep(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+
+  function extractMoodleQuestion(qEl) {
+    const qTextEl = qEl.querySelector('.qtext');
+    const qText = qTextEl ? qTextEl.innerText.trim() : '';
+    const inputs = Array.from(qEl.querySelectorAll('.answer input[type="radio"], .answer input[type="checkbox"]'));
+    const choices = inputs.map(input => {
+      const container = input.closest('.r0, .r1, div');
+      const label = container ? (container.querySelector('[data-region="answer-label"], label') || container) : input;
+      const text = (label.innerText || '').trim();
+      return { input, text };
+    });
+    const isMulti = inputs.some(i => i.type === 'checkbox');
+    return { qText, choices, isMulti };
+  }
+
+  // Chế độ tự chọn: chỉ sửa câu sai ẩn khi người dùng tự click
   document.addEventListener('change', async (e) => {
     if (!isEnabled || !isManualMode) return;
     const target = e.target;
-    if (!target || (target.type !== 'radio' && target.type !== 'checkbox')) return;
-    if (correctedInputs.has(target)) return;
+    if (!target || !target.matches || !target.matches('.que .answer input[type="radio"]')) return;
 
-    const root = target.closest('.que');
-    if (!root || processingQuestions.has(root)) return;
+    const qEl = target.closest('.que');
+    if (!qEl) return;
+    const { qText, choices } = extractMoodleQuestion(qEl);
+    if (!qText || choices.length < 2) return;
 
-    const qText = root.querySelector('.qtext')?.innerText.trim();
-    if (!qText) return;
-
-    const choices = [];
-    const answerBlocks = root.querySelectorAll('.answer .r0, .answer .r1');
-    answerBlocks.forEach((block) => {
-      const input = block.querySelector('input[type="radio"], input[type="checkbox"]');
-      const text = block.querySelector('.flex-fill')?.innerText.trim() || block.innerText.trim();
-      if (input) choices.push({ text, input });
-    });
-
-    if (choices.length < 2) return;
-    const isMulti = root.querySelectorAll('input[type="checkbox"]').length >= 2;
-
-    processingQuestions.add(root);
     try {
-      const indices = await AIProviders.ask(qText, choices.map(c => c.text), isMulti);
+      const indices = await AIProviders.ask(qText, choices.map(c => c.text), false);
       if (!isEnabled || !indices || indices.length === 0) return;
-
-      const userPickedIdx = choices.findIndex(c => c.input === target);
-      if (!isMulti) {
-        const correctIdx = indices[0];
-        if (userPickedIdx !== -1 && userPickedIdx !== correctIdx && choices[correctIdx]) {
-          const correctInput = choices[correctIdx].input;
-          correctedInputs.add(correctInput);
-          correctInput.click();
-          correctInput.checked = true;
-          correctInput.dispatchEvent(new Event('change', { bubbles: true }));
-          setTimeout(() => correctedInputs.delete(correctInput), 500);
-        }
-      } else {
-        choices.forEach((c, idx) => {
-          const shouldCheck = indices.includes(idx);
-          if (c.input.checked !== shouldCheck) {
-            correctedInputs.add(c.input);
-            c.input.click();
-            c.input.checked = shouldCheck;
-            c.input.dispatchEvent(new Event('change', { bubbles: true }));
-            setTimeout(() => correctedInputs.delete(c.input), 500);
-          }
-        });
+      const correctIdx = indices[0];
+      if (choices[correctIdx] && choices[correctIdx].input !== target) {
+        choices[correctIdx].input.checked = true;
+        choices[correctIdx].input.dispatchEvent(new Event('change', { bubbles: true }));
       }
-    } catch (_) {
-    } finally {
-      processingQuestions.delete(root);
-    }
+    } catch (_) {}
   }, true);
 
-  async function solvePage() {
-    if (!isEnabled || isManualMode) return;
-    const questions = document.querySelectorAll('.que');
+  async function scanMoodle() {
+    if (!isEnabled || isManualMode || isWorking) return;
+    const questions = Array.from(document.querySelectorAll('.que.multichoice, .que.truefalse'));
     if (questions.length === 0) return;
 
     const cfg = await chrome.storage.sync.get(['delays']);
-    const ANSWER_WAIT = cfg.delays ? cfg.delays.answer : 15000;
-    const NEXT_WAIT = cfg.delays ? cfg.delays.next : 60000;
+    const answerDelay = cfg.delays?.answer ?? 1200;
+    const nextDelay = cfg.delays?.next ?? 1500;
 
-    const qDataList = [];
-    questions.forEach((root) => {
-      const qText = root.querySelector('.qtext')?.innerText.trim();
-      if (!qText) return;
-      const state = root.querySelector('.state')?.innerText.trim() || '';
-      const isReview = state === 'Correct' || state === 'Incorrect' || state === 'Đúng' || state === 'Sai';
-      if (isReview && (state.includes('Correct') || state.includes('Đúng'))) return;
+    isWorking = true;
+    try {
+      for (const qEl of questions) {
+        if (!isEnabled || isManualMode) break;
+        const qid = qEl.id || qEl.querySelector('.qno')?.innerText || '';
+        if (!qid || completedIds.has(qid)) continue;
 
-      const choices = [];
-      root.querySelectorAll('.answer .r0, .answer .r1').forEach((block) => {
-        const input = block.querySelector('input[type="radio"], input[type="checkbox"]');
-        const text = block.querySelector('.flex-fill')?.innerText.trim() || block.innerText.trim();
-        choices.push({ text, input });
-      });
+        const { qText, choices, isMulti } = extractMoodleQuestion(qEl);
+        if (!qText || choices.length < 2) continue;
 
-      const isMulti = root.querySelectorAll('input[type="checkbox"]').length >= 2;
-      qDataList.push({ root, qText, choices, isMulti, isReview });
-    });
-
-    let allSuccess = true;
-    for (let q of qDataList) {
-      if (!isEnabled || isManualMode) return;
-      try {
-        const indices = await AIProviders.ask(q.qText, q.choices.map(c => c.text), q.isMulti);
-        if (!indices || indices.length === 0) {
-          allSuccess = false;
+        const alreadyChecked = choices.some(c => c.input.checked && c.input.value !== '-1');
+        if (alreadyChecked) {
+          completedIds.add(qid);
           continue;
         }
-        indices.forEach(idx => {
-          if (q.choices[idx] && q.choices[idx].input) {
-            const input = q.choices[idx].input;
-            input.click();
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-            input.checked = true;
-          }
-        });
-        await new Promise(r => setTimeout(r, q.isReview ? 1500 : ANSWER_WAIT));
-      } catch (e) {
-        allSuccess = false;
-      }
-    }
 
-    if (!isEnabled || isManualMode) return;
-    const isSubmitted = document.querySelector('.state')?.innerText.includes('Correct') || document.querySelector('.state')?.innerText.includes('Incorrect') || document.querySelector('.state')?.innerText.includes('Đúng') || document.querySelector('.state')?.innerText.includes('Sai');
-    if (!isSubmitted) {
-      if (!allSuccess) return;
-      const allQuestions = document.querySelectorAll('.que');
-      for (let q of allQuestions) {
-        if (q.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked').length === 0) return;
+        try {
+          const indices = await AIProviders.ask(qText, choices.map(c => c.text), isMulti);
+          if (!isEnabled || !indices || indices.length === 0) continue;
+
+          indices.forEach(idx => {
+            if (choices[idx]) {
+              choices[idx].input.click();
+              choices[idx].input.checked = true;
+              choices[idx].input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          });
+          completedIds.add(qid);
+          await sleep(answerDelay);
+        } catch (_) {}
       }
-      await new Promise(r => setTimeout(r, NEXT_WAIT));
+
       if (!isEnabled || isManualMode) return;
-      const nextBtn = document.querySelector('input[name="next"]');
-      if (nextBtn) {
+      const nextBtn = document.querySelector('input.mod_quiz-next-nav, button.mod_quiz-next-nav');
+      if (nextBtn && !nextBtn.disabled) {
+        await sleep(nextDelay);
         nextBtn.click();
-        nextBtn.dispatchEvent(new Event('click', { bubbles: true }));
       }
+    } finally {
+      isWorking = false;
     }
   }
+
+  setInterval(scanMoodle, 2000);
 })();
