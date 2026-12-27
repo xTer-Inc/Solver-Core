@@ -29,6 +29,15 @@
     "https://api.anthropic.com/*",
     "https://generativelanguage.googleapis.com/*"
   ],
+  "commands": {
+    "toggle-extension": {
+      "suggested_key": {
+        "default": "Ctrl+Q",
+        "mac": "Command+Q"
+      },
+      "description": "Bật/Tắt nhanh Solver Core V3"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },
