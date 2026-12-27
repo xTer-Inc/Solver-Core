@@ -58,7 +58,6 @@
     return { qText, choices, isMulti };
   }
 
-  // Chế độ tự chọn: chỉ sửa câu sai ẩn khi người dùng tự click
   document.addEventListener('change', async (e) => {
     if (!isEnabled || !isManualMode) return;
     const target = e.target;
@@ -79,6 +78,17 @@
       }
     } catch (_) {}
   }, true);
+
+  function findNextButton() {
+    const nextBtn = document.querySelector('input.mod_quiz-next-nav, button.mod_quiz-next-nav');
+    if (!nextBtn || nextBtn.disabled) return null;
+    const val = (nextBtn.value || nextBtn.innerText || '').toLowerCase();
+    // Không tự bấm nộp bài cuối ("Finish attempt" / "Nộp bài" / "Kết thúc")
+    if (val.includes('finish') || val.includes('nộp') || val.includes('kết thúc') || val.includes('hoàn thành')) {
+      return null;
+    }
+    return nextBtn;
+  }
 
   async function scanMoodle() {
     if (!isEnabled || isManualMode || isWorking) return;
@@ -122,10 +132,12 @@
       }
 
       if (!isEnabled || isManualMode) return;
-      const nextBtn = document.querySelector('input.mod_quiz-next-nav, button.mod_quiz-next-nav');
-      if (nextBtn && !nextBtn.disabled) {
+
+      // Chỉ chuyển trang nếu tồn tại nút "Trang tiếp" (nếu trang quiz dồn 1 trang không có nút Next thì dừng sạch)
+      const nextBtn = findNextButton();
+      if (nextBtn) {
         await sleep(nextDelay);
-        nextBtn.click();
+        if (isEnabled && !isManualMode) nextBtn.click();
       }
     } finally {
       isWorking = false;
