@@ -5,6 +5,7 @@
   let isWorking = false;
   let hasAdvanced = false;
   let currentUnitKey = location.href;
+  let scanTimer = null;
 
   let videoCues = [];
   const visitedCues = new Set();
@@ -25,16 +26,46 @@
     return parts.join('+');
   }
 
+  function applyEnabledState(enabled) {
+    isEnabled = !!enabled;
+    if (!isEnabled) {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+    } else {
+      if (!scanTimer) {
+        scanTimer = setInterval(scanPage, 2000);
+        scanPage();
+      }
+    }
+  }
+
   chrome.storage.sync.get(['manualMode', 'extensionEnabled', 'toggleHotkey']).then(cfg => {
     isManualMode = !!cfg.manualMode;
-    isEnabled = cfg.extensionEnabled !== false;
     toggleHotkey = cfg.toggleHotkey || 'Ctrl+Q';
+    applyEnabledState(cfg.extensionEnabled !== false);
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'sync') return;
+    if (changes.extensionEnabled) {
+      applyEnabledState(changes.extensionEnabled.newValue !== false);
+    }
+    if (changes.manualMode) {
+      isManualMode = !!changes.manualMode.newValue;
+    }
+    if (changes.toggleHotkey && changes.toggleHotkey.newValue) {
+      toggleHotkey = changes.toggleHotkey.newValue;
+    }
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'config' && msg.data) {
+    if (!msg) return;
+    if (msg.type === 'setEnabled') {
+      applyEnabledState(msg.enabled);
+    } else if (msg.type === 'config' && msg.data) {
       isManualMode = !!msg.data.manualMode;
-      isEnabled = msg.data.extensionEnabled !== false;
       if (msg.data.toggleHotkey) toggleHotkey = msg.data.toggleHotkey;
     }
   });
@@ -51,8 +82,7 @@
     if (!combo || combo.toLowerCase() !== toggleHotkey.toLowerCase()) return;
     e.preventDefault();
     e.stopPropagation();
-    isEnabled = !isEnabled;
-    chrome.storage.sync.set({ extensionEnabled: isEnabled });
+    chrome.runtime.sendMessage({ type: 'togglePower' }, () => {});
   }, true);
 
   function sleep(ms) {
@@ -209,6 +239,8 @@
       return;
     }
 
+    if (!isEnabled) return;
+
     const freshWrapper = document.querySelector(`[data-problem-id="${pid}"]`) || wrapper;
     if (isProblemCorrect(freshWrapper)) {
       completedProblemIds.add(pid);
@@ -224,6 +256,7 @@
         showBtn.click();
         await sleep(1000);
       }
+      if (!isEnabled) return;
 
       const freshData = extractQuestionData(freshWrapper);
       let correctIndices = getCorrectIndicesFromDOM(freshWrapper, freshData.choices);
@@ -237,6 +270,8 @@
           correctIndices = await AIProviders.ask(promptQ, freshData.choices.map(c => c.text), freshData.isMulti);
         } catch (_) {}
       }
+
+      if (!isEnabled) return;
 
       if (correctIndices && correctIndices.length > 0) {
         if (freshData.isMulti) {
@@ -264,7 +299,7 @@
   }
 
   async function jumpToNextCue(video) {
-    if (!video || !video.duration) return false;
+    if (!video || !video.duration || !isEnabled) return false;
     video.muted = true;
     video.playbackRate = 4;
 
@@ -332,7 +367,7 @@
         const jumped = await jumpToNextCue(video);
         if (jumped) return;
 
-        if (video.currentTime < video.duration - 2) {
+        if (video.currentTime < video.duration - 2 && isEnabled) {
           video.muted = true;
           video.playbackRate = 4;
           video.currentTime = Math.max(0, video.duration - 1.5);
@@ -347,6 +382,4 @@
       isWorking = false;
     }
   }
-
-  setInterval(scanPage, 2000);
 })();
