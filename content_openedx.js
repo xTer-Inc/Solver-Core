@@ -3,7 +3,15 @@
   let isManualMode = false;
   let toggleHotkey = 'Ctrl+Q';
   let isWorking = false;
-  const completedBlocks = new WeakSet();
+  let hasAdvanced = false;
+  let currentUnitKey = location.href;
+
+  let videoCues = [];
+  const visitedCues = new Set();
+
+  const completedProblemIds = new Set();
+  const retriedProblemIds = new Set();
+  const failedAttempts = new Map();
 
   function formatHotkeyEvent(e) {
     const parts = [];
@@ -31,6 +39,13 @@
     }
   });
 
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.type !== 'INVIDEO_QUIZ_CUES') return;
+    if (Array.isArray(e.data.cues) && e.data.cues.length > 0) {
+      videoCues = Array.from(new Set([...videoCues, ...e.data.cues])).sort((a, b) => a - b);
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     const combo = formatHotkeyEvent(e);
     if (!combo || combo.toLowerCase() !== toggleHotkey.toLowerCase()) return;
@@ -44,6 +59,10 @@
     return new Promise(r => setTimeout(r, ms));
   }
 
+  function getProblemId(wrapper, index) {
+    return wrapper.getAttribute('data-problem-id') || wrapper.id || `problem_idx_${index}`;
+  }
+
   function clickInput(input) {
     if (!input) return;
     input.click();
@@ -53,10 +72,10 @@
   }
 
   function findSubmitBtn(wrapper) {
-    return wrapper.querySelector('button.submit, button[data-value="Submit"], input.submit') ||
+    return wrapper.querySelector('button.submit, button[data-value="Gửi"], button[data-value="Submit"]') ||
       Array.from(wrapper.querySelectorAll('button')).find(b => {
         const t = (b.innerText || '').toLowerCase().trim();
-        return t === 'gửi' || t === 'submit' || t === 'nộp bài' || t.includes('gửi');
+        return t === 'gửi' || t === 'submit' || t === 'nộp bài';
       });
   }
 
@@ -64,52 +83,65 @@
     return wrapper.querySelector('button.show, button[data-value="Show"]') ||
       Array.from(wrapper.querySelectorAll('button')).find(b => {
         const t = (b.innerText || '').toLowerCase().trim();
-        return t.includes('xem đáp án') || t.includes('show answer') || t.includes('hiển thị đáp án');
+        return t.includes('xem đáp án') || t.includes('show answer');
       });
   }
 
   function isProblemCorrect(wrapper) {
-    if (wrapper.querySelector('.wrapper-problem-response .correct, .indicator-container .correct, .status.correct')) {
+    const score = parseFloat(wrapper.getAttribute('data-problem-score'));
+    const total = parseFloat(wrapper.getAttribute('data-problem-total-possible'));
+    if (!Number.isNaN(score) && !Number.isNaN(total) && total > 0 && score >= total) {
       return true;
     }
-    const statusText = (wrapper.querySelector('.problem-progress, .status, .notification')?.innerText || '').toLowerCase();
-    return statusText.includes('correct') && !statusText.includes('incorrect');
+    return !!wrapper.querySelector('.status.correct, .choicegroup_correct');
   }
 
   function isProblemIncorrect(wrapper) {
-    if (wrapper.querySelector('.wrapper-problem-response .incorrect, .indicator-container .incorrect, .status.incorrect')) {
+    return !!wrapper.querySelector('.status.incorrect, .choicegroup_incorrect');
+  }
+
+  function isProblemAlreadyAttempted(wrapper) {
+    if (isProblemCorrect(wrapper)) return true;
+    const attempts = parseInt(wrapper.getAttribute('data-attempts-used') || '0', 10);
+    if (!Number.isNaN(attempts) && attempts > 0) return true;
+    const rawScore = wrapper.getAttribute('data-problem-score');
+    if (rawScore !== null && rawScore !== '' && rawScore !== 'None') return true;
+    if (wrapper.querySelector('input.submitted, .status.correct, .status.incorrect, .choicegroup_correct, .choicegroup_incorrect')) {
       return true;
     }
-    const statusText = (wrapper.querySelector('.problem-progress, .status, .notification')?.innerText || '').toLowerCase();
-    return statusText.includes('incorrect') || statusText.includes('không đúng') || statusText.includes('sai');
+    const submitBtn = findSubmitBtn(wrapper);
+    if (!submitBtn || submitBtn.disabled) return true;
+    return false;
   }
 
   function extractQuestionData(wrapper) {
-    const qEl = wrapper.querySelector('.problem-header, legend, .wrapper-problem-response p, .problem p');
+    const qEl = wrapper.querySelector('.wrapper-problem-response p, .problem p, legend');
     const qText = qEl ? qEl.innerText.trim() : '';
-    const choiceContainers = wrapper.querySelectorAll('.wrapper-problem-response .field, .choicegroup label, .checkboxgroup label');
+    const fieldEls = wrapper.querySelectorAll('.wrapper-problem-response .field');
     const choices = [];
     const seen = new Set();
 
-    choiceContainers.forEach(el => {
-      const input = el.querySelector('input[type="radio"], input[type="checkbox"]');
+    fieldEls.forEach(field => {
+      const input = field.querySelector('input[type="radio"], input[type="checkbox"]');
       if (!input || seen.has(input)) return;
       seen.add(input);
-      const label = el.closest('label') || el.querySelector('label') || el;
+      const label = field.querySelector('label') || field;
       const text = (label.innerText || '').trim();
-      if (text) choices.push({ text, input, element: label });
+      if (text) choices.push({ text, input, label, field });
     });
 
     const isMulti = choices.some(c => c.input.type === 'checkbox');
     return { qText, choices, isMulti };
   }
 
-  // Đọc đáp án đúng từ DOM sau khi bấm nút "Xem đáp án" (Open edX chuẩn)
-  function getCorrectIndicesFromSolution(wrapper, choices) {
+  function getCorrectIndicesFromDOM(wrapper, choices) {
     const matched = [];
     choices.forEach((c, idx) => {
-      const field = c.input.closest('.field, .choicegroup-label, label, div');
-      if (field && (field.classList.contains('correct') || field.querySelector('.status.correct, .icon.fa-check'))) {
+      if (
+        c.label.classList.contains('choicegroup_correct') ||
+        c.field.classList.contains('correct') ||
+        c.field.querySelector('.status.correct, .choicegroup_correct')
+      ) {
         matched.push(idx);
       }
     });
@@ -118,31 +150,43 @@
     const solutionEl = wrapper.querySelector('.solution, .detailed-solution');
     if (!solutionEl) return [];
     const solText = solutionEl.innerText.toLowerCase();
-
     choices.forEach((c, idx) => {
       const cleanChoice = c.text.toLowerCase().trim();
-      if (cleanChoice && solText.includes(cleanChoice)) {
-        matched.push(idx);
-      }
+      if (cleanChoice && solText.includes(cleanChoice)) matched.push(idx);
     });
     return matched;
   }
 
-  async function processProblem(wrapper) {
-    if (!isEnabled || completedBlocks.has(wrapper)) return;
+  async function processProblem(wrapper, index) {
+    if (!isEnabled) return;
+    const pid = getProblemId(wrapper, index);
+    if (completedProblemIds.has(pid)) return;
+
+    if (isProblemAlreadyAttempted(wrapper)) {
+      completedProblemIds.add(pid);
+      return;
+    }
+
+    const tries = failedAttempts.get(pid) || 0;
+    if (tries >= 2) {
+      completedProblemIds.add(pid);
+      return;
+    }
 
     const data = extractQuestionData(wrapper);
     if (!data.qText || data.choices.length < 2) return;
 
     const submitBtn = findSubmitBtn(wrapper);
-    if (!submitBtn) return;
+    if (!submitBtn || submitBtn.disabled) {
+      completedProblemIds.add(pid);
+      return;
+    }
 
     const cfg = await chrome.storage.sync.get(['delays']);
-    const ANSWER_WAIT = cfg.delays ? Math.min(cfg.delays.answer, 3000) : 1500;
+    const ANSWER_WAIT = cfg.delays ? Math.min(cfg.delays.answer, 2000) : 1000;
 
-    // 1. Nếu chưa có kết quả đúng/sai -> hỏi AI chọn đáp án và nhấn Gửi
-    if (!isProblemCorrect(wrapper) && !isProblemIncorrect(wrapper)) {
-      if (isManualMode) return;
+    if (!isManualMode) {
+      failedAttempts.set(pid, tries + 1);
       try {
         const indices = await AIProviders.ask(data.qText, data.choices.map(c => c.text), data.isMulti);
         if (!isEnabled || !indices || indices.length === 0) return;
@@ -153,83 +197,156 @@
 
         await sleep(ANSWER_WAIT);
         if (!isEnabled) return;
-        submitBtn.click();
-        await sleep(2500);
+        const freshSubmit = findSubmitBtn(wrapper);
+        if (freshSubmit && !freshSubmit.disabled) {
+          freshSubmit.click();
+          await sleep(2500);
+        }
       } catch (_) {
         return;
       }
-    }
-
-    // 2. Nếu đúng -> đánh dấu hoàn thành
-    if (isProblemCorrect(wrapper)) {
-      completedBlocks.add(wrapper);
+    } else {
       return;
     }
 
-    // 3. Nếu sai -> nhấn nút "Xem đáp án", đọc đáp án đúng, chọn lại và tự động Gửi
-    if (isProblemIncorrect(wrapper)) {
-      const showBtn = findShowAnswerBtn(wrapper);
+    const freshWrapper = document.querySelector(`[data-problem-id="${pid}"]`) || wrapper;
+    if (isProblemCorrect(freshWrapper)) {
+      completedProblemIds.add(pid);
+      return;
+    }
+
+    if (isProblemIncorrect(freshWrapper) && !retriedProblemIds.has(pid)) {
+      retriedProblemIds.add(pid);
+      failedAttempts.set(pid, (failedAttempts.get(pid) || 0) + 1);
+
+      const showBtn = findShowAnswerBtn(freshWrapper);
       if (showBtn && !showBtn.disabled) {
         showBtn.click();
-        await sleep(1200);
+        await sleep(1000);
       }
 
-      // Đọc đáp án từ nút "Xem đáp án" (nếu có)
-      let correctIndices = getCorrectIndicesFromSolution(wrapper, data.choices);
+      const freshData = extractQuestionData(freshWrapper);
+      let correctIndices = getCorrectIndicesFromDOM(freshWrapper, freshData.choices);
 
-      // Nếu không bóc được từ solution text thì hỏi lại AI kèm thông tin solution
       if (correctIndices.length === 0) {
-        const solutionText = wrapper.querySelector('.solution, .detailed-solution')?.innerText.trim() || '';
+        const solutionText = freshWrapper.querySelector('.solution, .detailed-solution')?.innerText.trim() || '';
         const promptQ = solutionText
-          ? `${data.qText}\n(Gợi ý từ đáp án hệ thống: ${solutionText})`
-          : data.qText;
+          ? `${freshData.qText}\n(Gợi ý từ hệ thống: ${solutionText})`
+          : freshData.qText;
         try {
-          correctIndices = await AIProviders.ask(promptQ, data.choices.map(c => c.text), data.isMulti);
+          correctIndices = await AIProviders.ask(promptQ, freshData.choices.map(c => c.text), freshData.isMulti);
         } catch (_) {}
       }
 
-      if (!correctIndices || correctIndices.length === 0) return;
+      if (correctIndices && correctIndices.length > 0) {
+        if (freshData.isMulti) {
+          freshData.choices.forEach((c, idx) => {
+            const shouldCheck = correctIndices.includes(idx);
+            if (c.input.checked !== shouldCheck) {
+              c.input.click();
+              c.input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          });
+        } else if (freshData.choices[correctIndices[0]]) {
+          clickInput(freshData.choices[correctIndices[0]].input);
+        }
 
-      // Bỏ chọn các checkbox cũ nếu là multi-choice
-      if (data.isMulti) {
-        data.choices.forEach((c, idx) => {
-          const shouldCheck = correctIndices.includes(idx);
-          if (c.input.checked !== shouldCheck) {
-            c.input.click();
-            c.input.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        });
-      } else if (data.choices[correctIndices[0]]) {
-        clickInput(data.choices[correctIndices[0]].input);
+        await sleep(700);
+        const retrySubmit = findSubmitBtn(freshWrapper);
+        if (retrySubmit && !retrySubmit.disabled && isEnabled) {
+          retrySubmit.click();
+          await sleep(3000);
+        }
       }
 
-      await sleep(800);
-      const retrySubmit = findSubmitBtn(wrapper);
-      if (retrySubmit && !retrySubmit.disabled && isEnabled) {
-        retrySubmit.click();
-        await sleep(2000);
-      }
-      completedBlocks.add(wrapper);
+      completedProblemIds.add(pid);
+    }
+  }
+
+  async function jumpToNextCue(video) {
+    if (!video || !video.duration) return false;
+    video.muted = true;
+    video.playbackRate = 4;
+
+    const nextCue = videoCues.find(t => t > 0 && t < video.duration && !visitedCues.has(t));
+    if (nextCue !== undefined) {
+      visitedCues.add(nextCue);
+      video.currentTime = Math.max(0, nextCue - 1.5);
+      await video.play().catch(() => {});
+      await sleep(3000);
+      return true;
+    }
+    return false;
+  }
+
+  function clickNextUnit() {
+    if (hasAdvanced || !isEnabled || isManualMode) return;
+    const nextBtn = document.querySelector('button.sequence-nav-button.button-next, a.next-btn, .sequence-nav-button.button-next');
+    if (nextBtn && !nextBtn.disabled && !nextBtn.classList.contains('disabled')) {
+      hasAdvanced = true;
+      nextBtn.click();
+    }
+  }
+
+  function checkUnitChanged() {
+    const unitTitle = document.querySelector('.unit-title')?.innerText?.trim() || '';
+    const unitId = document.querySelector('[data-block-type="vertical"]')?.getAttribute('data-usage-id') || '';
+    const newKey = `${location.pathname}|${unitId}|${unitTitle}`;
+
+    if (newKey !== currentUnitKey && (unitId || unitTitle)) {
+      currentUnitKey = newKey;
+      hasAdvanced = false;
+      videoCues = [];
+      visitedCues.clear();
+      completedProblemIds.clear();
+      retriedProblemIds.clear();
+      failedAttempts.clear();
     }
   }
 
   async function scanPage() {
     if (!isEnabled || isWorking) return;
-    const wrappers = document.querySelectorAll('.problems-wrapper');
-    if (wrappers.length === 0) return;
+    checkUnitChanged();
 
     isWorking = true;
     try {
-      for (const w of wrappers) {
+      const wrappers = Array.from(document.querySelectorAll('.problems-wrapper'));
+      for (let i = 0; i < wrappers.length; i++) {
         if (!isEnabled) break;
-        if (!completedBlocks.has(w)) {
-          await processProblem(w);
+        const pid = getProblemId(wrappers[i], i);
+        if (!completedProblemIds.has(pid)) {
+          await processProblem(wrappers[i], i);
         }
       }
+
+      if (isManualMode || !isEnabled) return;
+
+      const allCurrentDone = wrappers.length === 0 || wrappers.every((w, i) => {
+        const pid = getProblemId(w, i);
+        return completedProblemIds.has(pid) || isProblemAlreadyAttempted(w);
+      });
+      if (!allCurrentDone) return;
+
+      const video = document.querySelector('video');
+      if (video && video.duration) {
+        const jumped = await jumpToNextCue(video);
+        if (jumped) return;
+
+        if (video.currentTime < video.duration - 2) {
+          video.muted = true;
+          video.playbackRate = 4;
+          video.currentTime = Math.max(0, video.duration - 1.5);
+          await video.play().catch(() => {});
+          await sleep(2500);
+        }
+      }
+
+      await sleep(1000);
+      clickNextUnit();
     } finally {
       isWorking = false;
     }
   }
 
-  setInterval(scanPage, 2500);
+  setInterval(scanPage, 2000);
 })();
